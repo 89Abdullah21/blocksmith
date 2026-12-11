@@ -19,6 +19,8 @@ import { Separator } from "@/components/ui/separator";
 import { formatRelativeTime } from "@/lib/utils";
 import { ItemActions } from "@/components/library/item-actions";
 import { ItemPreviewTab } from "@/components/preview/item-preview-tab";
+import { VersionHistory } from "@/components/library/version-history";
+import { BuilderReadyCheck } from "@/components/library/builder-ready-check";
 import type { Item, ItemVersion, BlockJson } from "@/types/database";
 
 type ItemRow = Pick<
@@ -256,34 +258,28 @@ export default async function ItemDetailPage({
           )}
         </TabsContent>
 
-        <TabsContent value="versions" className="mt-4">
-          {versions.length > 0 ? (
-            <div className="space-y-2">
-              {versions.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex items-start gap-3 rounded-lg border bg-card px-4 py-3"
-                >
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                    v{v.number}
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm">{v.changelog}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {formatRelativeTime(v.created_at)} ·{" "}
-                      {v.file_manifest.length} file
-                      {v.file_manifest.length !== 1 ? "s" : ""}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-16">
-              <Clock className="mb-3 h-8 w-8 text-muted-foreground/40" />
-              <p className="text-sm text-muted-foreground">No version history yet.</p>
-            </div>
+        <TabsContent value="versions" className="mt-4 space-y-4">
+          {item.kind === "block" && latestVersion && (
+            <BuilderReadyCheck
+              itemId={item.id}
+              versionId={latestVersion.id}
+              isBuilderReady={item.is_builder_ready}
+              isOwner={isOwner}
+            />
           )}
+          <VersionHistory
+            itemId={item.id}
+            versions={versions.map((v) => ({
+              id: v.id,
+              number: v.number,
+              changelog: v.changelog,
+              fileCount: v.file_manifest.length,
+              createdAt: v.created_at,
+              isCurrent: v.id === item.current_version_id,
+            }))}
+            currentVersionId={item.current_version_id}
+            isOwner={isOwner}
+          />
         </TabsContent>
 
         <TabsContent value="meta" className="mt-4">
