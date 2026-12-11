@@ -1,14 +1,15 @@
-const ALLOWED_URL_PROTOCOLS = /^(https?:\/\/|mailto:|tel:|#|\/[^\/]|\.\.?\/)/i;
-
 export function sanitizeUrl(url: string): string {
   const trimmed = url.trim();
   if (!trimmed) return "#";
-  // Allow # anchors and relative paths
-  if (trimmed.startsWith("#") || trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../")) {
-    return trimmed;
-  }
-  if (ALLOWED_URL_PROTOCOLS.test(trimmed)) return trimmed;
-  // Reject anything else
+  // Explicitly block protocol-relative URLs (//domain.com) — they can be
+  // used to load attacker-controlled resources.
+  if (trimmed.startsWith("//")) return "#";
+  // Allow hash anchors and explicitly-relative paths
+  if (trimmed.startsWith("#")) return trimmed;
+  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../")) return trimmed;
+  // Allow safe absolute schemes
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  // Reject everything else (data:, javascript:, vbscript:, bare words, etc.)
   return "#";
 }
 

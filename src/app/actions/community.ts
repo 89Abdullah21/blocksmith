@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type { ItemVersion, FileManifestEntry } from "@/types/database";
 import { validateBlock } from "@/lib/blocks/validate";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const publishSchema = z.object({
   itemId: z.string().uuid(),
@@ -23,6 +24,9 @@ export async function publishItemAction(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+
+  const rateLimit = await checkRateLimit({ action: "publish", userId: user.id, maxPerHour: 10 });
+  if (!rateLimit.allowed) return { error: "Too many publishes — please wait before trying again." };
 
   const parsed = publishSchema.safeParse({
     itemId: formData.get("itemId"),
@@ -253,6 +257,9 @@ export async function reportItemAction(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+
+  const rateLimit = await checkRateLimit({ action: "report", userId: user.id, maxPerHour: 20 });
+  if (!rateLimit.allowed) return { error: "Too many reports — please wait before trying again." };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase as any)

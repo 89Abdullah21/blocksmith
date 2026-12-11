@@ -109,7 +109,7 @@ This is not implemented in v1 but is documented here for future hardening.
 ## Security tests
 
 See `tests/unit/sandbox.test.ts` for tests proving that:
-- A preview block cannot read `document.cookie`
-- A preview block cannot call `fetch` to the parent origin
-- Path traversal ZIP entries are rejected
-- The URL sanitizer rejects `javascript:` and `data:` URLs
+- The URL sanitizer rejects `javascript:`, `data:`, `vbscript:`, and protocol-relative `//` URLs
+- The content scanner flags `eval`, `fetch`, `XMLHttpRequest`, `WebSocket`, `document.cookie`, external `<script src>`, inline event handlers, obfuscated code, and secret patterns
+- The block validator rejects triple-brace Mustache `{{{ }}}` (XSS vector), inline event handlers, and blocks missing `data-block`
+- Safe block content passes all checks without false positives

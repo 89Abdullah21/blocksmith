@@ -106,6 +106,13 @@ erDiagram
         timestamptz viewed_at
     }
 
+    rate_limits {
+        uuid id PK
+        uuid user_id FK
+        text action
+        timestamptz created_at
+    }
+
     profiles ||--o{ items : "owns"
     profiles ||--o{ categories : "owns"
     profiles ||--o{ sites : "owns"
