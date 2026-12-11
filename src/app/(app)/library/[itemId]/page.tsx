@@ -187,7 +187,7 @@ export default async function ItemDetailPage({
         </div>
 
         {isOwner && (
-          <ItemActions itemId={item.id} isFavorite={isFavorite} />
+          <ItemActions itemId={item.id} isFavorite={isFavorite} currentVisibility={item.visibility} />
         )}
       </div>
 
