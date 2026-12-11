@@ -18,7 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { formatRelativeTime } from "@/lib/utils";
 import { ItemActions } from "@/components/library/item-actions";
-import type { Item, ItemVersion } from "@/types/database";
+import { ItemPreviewTab } from "@/components/preview/item-preview-tab";
+import type { Item, ItemVersion, BlockJson } from "@/types/database";
 
 type ItemRow = Pick<
   Item,
@@ -42,7 +43,7 @@ type ItemRow = Pick<
 
 type VersionRow = Pick<
   ItemVersion,
-  "id" | "number" | "changelog" | "file_manifest" | "created_at"
+  "id" | "number" | "changelog" | "file_manifest" | "storage_prefix" | "created_at"
 >;
 
 function VisibilityBadge({ visibility }: { visibility: string }) {
@@ -93,7 +94,7 @@ export default async function ItemDetailPage({
 
   const { data: rawVersions } = await supabase
     .from("item_versions")
-    .select("id, number, changelog, file_manifest, created_at")
+    .select("id, number, changelog, file_manifest, storage_prefix, created_at")
     .eq("item_id", itemId)
     .order("number", { ascending: false })
     .limit(20);
@@ -109,8 +110,38 @@ export default async function ItemDetailPage({
     .maybeSingle();
 
   const isFavorite = rawFav != null;
-
   const isOwner = item.owner_id === user.id;
+
+  // Fetch HTML content for preview (from storage)
+  let previewHtml: string | null = null;
+  let previewBlockJson: BlockJson | null = null;
+  if (latestVersion) {
+    const htmlEntry = latestVersion.file_manifest.find(
+      (f) => f.path === "block.html" || f.path === "index.html",
+    );
+    if (htmlEntry) {
+      const { data: htmlFile } = await supabase.storage
+        .from("item-files")
+        .download(`${latestVersion.storage_prefix}/${htmlEntry.path}`);
+      if (htmlFile) {
+        previewHtml = await htmlFile.text();
+      }
+    }
+    // Fetch block.json if available
+    const jsonEntry = latestVersion.file_manifest.find((f) => f.path === "block.json");
+    if (jsonEntry) {
+      const { data: jsonFile } = await supabase.storage
+        .from("item-files")
+        .download(`${latestVersion.storage_prefix}/${jsonEntry.path}`);
+      if (jsonFile) {
+        try {
+          previewBlockJson = JSON.parse(await jsonFile.text()) as BlockJson;
+        } catch {
+          // ignore malformed block.json
+        }
+      }
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -174,8 +205,9 @@ export default async function ItemDetailPage({
       <Separator />
 
       {/* Tabs */}
-      <Tabs defaultValue="files">
+      <Tabs defaultValue={previewHtml ? "preview" : "files"}>
         <TabsList>
+          {previewHtml && <TabsTrigger value="preview">Preview</TabsTrigger>}
           <TabsTrigger value="files">Files</TabsTrigger>
           <TabsTrigger value="versions">
             Versions{versions.length > 0 ? ` (${versions.length})` : ""}
@@ -184,6 +216,12 @@ export default async function ItemDetailPage({
             <TabsTrigger value="meta">Details</TabsTrigger>
           )}
         </TabsList>
+
+        {previewHtml && (
+          <TabsContent value="preview" className="mt-4">
+            <ItemPreviewTab htmlContent={previewHtml} blockJson={previewBlockJson} />
+          </TabsContent>
+        )}
 
         <TabsContent value="files" className="mt-4">
           {latestVersion ? (
