@@ -1,17 +1,91 @@
-import { Plus, Library } from "lucide-react";
 import Link from "next/link";
+import { Plus } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { LibraryList } from "@/components/library/library-list";
+import { LibraryFilters } from "@/components/library/library-filters";
+import type { ItemKind, Item } from "@/types/database";
 
 export const metadata = { title: "Library" };
 
-export default function LibraryPage() {
+type SearchParams = {
+  kind?: string;
+  cat?: string;
+  slot?: string;
+  q?: string;
+  sort?: string;
+  filter?: string;
+  view?: string;
+};
+
+type ItemRow = Pick<
+  Item,
+  "id" | "name" | "description" | "kind" | "slot" | "tags" | "technologies" | "visibility" | "is_builder_ready" | "save_count" | "like_count" | "updated_at" | "created_at"
+>;
+
+async function getItems(userId: string, params: SearchParams): Promise<ItemRow[]> {
+  const supabase = await createClient();
+
+  let query = supabase
+    .from("items")
+    .select("id, name, description, kind, slot, tags, technologies, visibility, is_builder_ready, save_count, like_count, updated_at, created_at")
+    .eq("owner_id", userId)
+    .is("deleted_at", null);
+
+  if (params.kind) query = query.eq("kind", params.kind as ItemKind);
+  if (params.slot) query = query.eq("slot", params.slot);
+
+  if (params.q) {
+    query = query.textSearch("search_vec", params.q, { type: "websearch" });
+  }
+
+  if (params.filter === "favorites") {
+    const { data: rawFavs } = await supabase
+      .from("favorites")
+      .select("item_id")
+      .eq("user_id", userId);
+    const favs = rawFavs as { item_id: string }[] | null;
+    const favIds = (favs ?? []).map((f) => f.item_id);
+    if (favIds.length === 0) return [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    query = (query as any).in("id", favIds);
+  }
+
+  const sort = params.sort ?? "updated";
+  if (sort === "name") {
+    query = query.order("name");
+  } else if (sort === "created") {
+    query = query.order("created_at", { ascending: false });
+  } else if (sort === "saves") {
+    query = query.order("save_count", { ascending: false });
+  } else {
+    query = query.order("updated_at", { ascending: false });
+  }
+
+  const { data } = await query.limit(100);
+  return (data ?? []) as ItemRow[];
+}
+
+export default async function LibraryPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const params = await searchParams;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const items = await getItems(user.id, params);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">My Library</h1>
-          <p className="text-muted-foreground">Your blocks and snippets.</p>
+          <p className="text-muted-foreground">{items.length} item{items.length !== 1 ? "s" : ""}</p>
         </div>
         <Button asChild>
           <Link href="/library/new">
@@ -20,12 +94,9 @@ export default function LibraryPage() {
           </Link>
         </Button>
       </div>
-      <Card>
-        <CardContent className="flex flex-col items-center justify-center py-20">
-          <Library className="mb-4 h-12 w-12 text-muted-foreground/40" />
-          <p className="text-muted-foreground">Library coming in Phase 2.</p>
-        </CardContent>
-      </Card>
+
+      <LibraryFilters params={params} />
+      <LibraryList items={items} view={(params.view as "grid" | "list") ?? "grid"} />
     </div>
   );
 }
