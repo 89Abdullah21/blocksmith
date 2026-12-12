@@ -112,14 +112,7 @@ create table public.items (
   is_builder_ready boolean not null default false,
   save_count integer not null default 0,
   like_count integer not null default 0,
-  search_vec tsvector generated always as (
-    to_tsvector('english',
-      coalesce(name, '') || ' ' ||
-      coalesce(description, '') || ' ' ||
-      coalesce(array_to_string(tags, ' '), '') || ' ' ||
-      coalesce(array_to_string(technologies, ' '), '')
-    )
-  ) stored,
+  search_vec tsvector,
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -130,6 +123,30 @@ create index items_owner_idx on public.items(owner_id);
 create index items_visibility_idx on public.items(visibility) where deleted_at is null;
 create index items_kind_idx on public.items(kind) where deleted_at is null;
 create index items_slot_idx on public.items(slot) where deleted_at is null and kind = 'block';
+-- Automatically maintain full-text search vector
+create or replace function public.update_item_search_vector()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.search_vec :=
+    to_tsvector(
+      'english',
+      coalesce(new.name, '') || ' ' ||
+      coalesce(new.description, '') || ' ' ||
+      coalesce(array_to_string(new.tags, ' '), '') || ' ' ||
+      coalesce(array_to_string(new.technologies, ' '), '')
+    );
+
+  return new;
+end;
+$$;
+
+create trigger items_search_vector_trigger
+  before insert or update of name, description, tags, technologies
+  on public.items
+  for each row
+  execute procedure public.update_item_search_vector();
 create index items_search_idx on public.items using gin(search_vec);
 create index items_tags_idx on public.items using gin(tags);
 create index items_technologies_idx on public.items using gin(technologies);
@@ -346,7 +363,7 @@ declare
   window timestamptz := date_trunc('hour', now());
 begin
   insert into public.rate_limits (user_id, action, window_start, count)
-  values (p_user_id, p_action, window, 1)
+  values (p_user_id, p_action, "window", 1)
   on conflict (user_id, action, window_start)
   do update set count = rate_limits.count + 1
   returning count into current_count;
