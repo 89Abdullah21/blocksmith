@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Blocksmith">
+  <defs>
+    <linearGradient id="blocksmith-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#475569" />
+      <stop offset="0.55" stop-color="#1e293b" />
+      <stop offset="1" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="blocksmith-sheen" x1="12" y1="6" x2="34" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#818cf8" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#818cf8" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#blocksmith-bg)" />
+  <rect width="64" height="64" rx="15" fill="url(#blocksmith-sheen)" />
+  <rect
+    x="0.75"
+    y="0.75"
+    width="62.5"
+    height="62.5"
+    rx="14.25"
+    fill="none"
+    stroke="#ffffff"
+    stroke-opacity="0.14"
+    stroke-width="1.5"
+  />
+  <rect x="21" y="11" width="22" height="17" rx="4.5" fill="#ffffff" />
+  <rect x="11" y="33" width="22" height="17" rx="4.5" fill="#ffffff" fill-opacity="0.92" />
+  <rect x="31" y="33" width="22" height="17" rx="4.5" fill="#ffffff" fill-opacity="0.78" />
+</svg>

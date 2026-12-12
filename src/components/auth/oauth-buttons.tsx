@@ -44,14 +44,14 @@ export function OAuthButtons({ redirectTo = "/dashboard", disabled }: OAuthButto
       <Button
         type="button"
         variant="outline"
-        className="w-full"
+        className="group w-full transition-all duration-200 hover:-translate-y-0.5 hover:border-white/90 hover:bg-white/90 hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.45)] active:translate-y-0 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.8)]"
         onClick={() => handleOAuth("google")}
         disabled={isBusy}
       >
         {loading === "google" ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : (
-          <GoogleIcon className="mr-2 h-4 w-4" />
+          <GoogleIcon className="mr-2 h-4 w-4 transition-transform duration-200 group-hover:scale-110" />
         )}
         Continue with Google
       </Button>
@@ -59,14 +59,14 @@ export function OAuthButtons({ redirectTo = "/dashboard", disabled }: OAuthButto
       <Button
         type="button"
         variant="outline"
-        className="w-full"
+        className="group w-full transition-all duration-200 hover:-translate-y-0.5 hover:border-white/90 hover:bg-white/90 hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.45)] active:translate-y-0 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.8)]"
         onClick={() => handleOAuth("github")}
         disabled={isBusy}
       >
         {loading === "github" ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : (
-          <GithubIcon className="mr-2 h-4 w-4" />
+          <GithubIcon className="mr-2 h-4 w-4 transition-transform duration-200 group-hover:scale-110" />
         )}
         Continue with GitHub
       </Button>

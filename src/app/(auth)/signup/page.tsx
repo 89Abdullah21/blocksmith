@@ -69,15 +69,10 @@ export default function SignupPage() {
       <CardContent className="space-y-4">
         <OAuthButtons disabled={loading} />
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <Separator />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="text-muted-foreground bg-white/70 px-2 backdrop-blur-sm dark:bg-slate-900/70">
-              or
-            </span>
-          </div>
+        <div className="flex items-center gap-3 text-xs uppercase">
+          <Separator className="flex-1" />
+          <span className="text-muted-foreground">or</span>
+          <Separator className="flex-1" />
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
