@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="520" viewBox="0 0 1600 520" role="img" aria-label="Blocksmith — Build websites from reusable blocks">
+  <defs>
+    <linearGradient id="bg" x1="80" y1="0" x2="1520" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b1120" />
+      <stop offset="0.55" stop-color="#101a31" />
+      <stop offset="1" stop-color="#1b1b3d" />
+    </linearGradient>
+    <radialGradient id="glowA" cx="0" cy="0" r="1" gradientTransform="translate(1330 90) rotate(135) scale(520 520)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366f1" stop-opacity="0.48" />
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowB" cx="0" cy="0" r="1" gradientTransform="translate(1060 470) rotate(-45) scale(460 460)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="tile" x1="120" y1="110" x2="204" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#475569" />
+      <stop offset="0.55" stop-color="#1e293b" />
+      <stop offset="1" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="tileSheen" x1="132" y1="114" x2="176" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#818cf8" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#818cf8" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="heroFill" x1="1004" y1="216" x2="1456" y2="326" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f46e5" stop-opacity="0.32" />
+      <stop offset="1" stop-color="#0ea5e9" stop-opacity="0.18" />
+    </linearGradient>
+    <linearGradient id="accent" x1="120" y1="404" x2="520" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#818cf8" />
+      <stop offset="0.6" stop-color="#6366f1" />
+      <stop offset="1" stop-color="#22d3ee" />
+    </linearGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M44 0H0V44" fill="none" stroke="#ffffff" stroke-opacity="0.045" stroke-width="1" />
+    </pattern>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18" />
+    </filter>
+    <filter id="chipShadow" x="-30%" y="-60%" width="160%" height="220%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#020617" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <rect width="1600" height="520" fill="url(#bg)" />
+  <rect width="1600" height="520" fill="url(#grid)" />
+  <rect width="1600" height="520" fill="url(#glowA)" />
+  <rect width="1600" height="520" fill="url(#glowB)" />
+
+  <!-- faint mountain horizon -->
+  <path d="M0 470 L180 402 L286 444 L436 374 L560 446 L690 396 L830 460 L980 418 L1120 464 L1270 408 L1420 458 L1600 416 L1600 520 L0 520 Z" fill="#0b1120" fill-opacity="0.55" />
+  <path d="M0 492 L210 446 L392 486 L610 432 L820 490 L1040 448 L1240 492 L1450 452 L1600 486 L1600 520 L0 520 Z" fill="#070b16" fill-opacity="0.8" />
+
+  <!-- logo tile -->
+  <g>
+    <rect x="120" y="108" width="84" height="84" rx="20" fill="url(#tile)" />
+    <rect x="120" y="108" width="84" height="84" rx="20" fill="url(#tileSheen)" />
+    <rect x="121" y="109" width="82" height="82" rx="19" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" />
+    <rect x="148" y="124" width="28" height="22" rx="6" fill="#ffffff" />
+    <rect x="135" y="152" width="28" height="22" rx="6" fill="#ffffff" fill-opacity="0.92" />
+    <rect x="169" y="152" width="28" height="22" rx="6" fill="#ffffff" fill-opacity="0.78" />
+  </g>
+
+  <!-- wordmark -->
+  <text x="228" y="168" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="60" font-weight="700" letter-spacing="-2.2" fill="#f8fafc">Blocksmith</text>
+
+  <!-- tagline -->
+  <text x="120" y="282" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="42" font-weight="600" letter-spacing="-0.8" fill="#e2e8f0">Build websites from reusable blocks.</text>
+  <text x="120" y="326" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="20" fill="#94a3b8">A personal block library, a community feed, and a visual site builder — all in one place.</text>
+
+  <!-- feature chips -->
+  <g font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="15" font-weight="600">
+    <g filter="url(#chipShadow)">
+      <rect x="120" y="368" width="186" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14" />
+      <circle cx="145" cy="390" r="4.5" fill="#818cf8" />
+      <text x="160" y="395" fill="#cbd5e1">Personal library</text>
+    </g>
+    <g filter="url(#chipShadow)">
+      <rect x="322" y="368" width="184" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14" />
+      <circle cx="347" cy="390" r="4.5" fill="#22d3ee" />
+      <text x="362" y="395" fill="#cbd5e1">Community feed</text>
+    </g>
+    <g filter="url(#chipShadow)">
+      <rect x="522" y="368" width="178" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14" />
+      <circle cx="547" cy="390" r="4.5" fill="#34d399" />
+      <text x="562" y="395" fill="#cbd5e1">Visual builder</text>
+    </g>
+  </g>
+
+  <!-- accent line -->
+  <rect x="120" y="446" width="240" height="4" rx="2" fill="url(#accent)" />
+  <text x="120" y="482" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="15" letter-spacing="2.6" fill="#64748b">OPEN SOURCE · BUILT WITH NEXT.JS</text>
+
+  <!-- builder mock -->
+  <g filter="url(#chipShadow)">
+    <rect x="968" y="86" width="508" height="348" rx="26" fill="#0f172a" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.16" />
+    <rect x="968" y="86" width="508" height="348" rx="26" fill="#ffffff" fill-opacity="0.035" />
+    <line x1="968" y1="132" x2="1476" y2="132" stroke="#ffffff" stroke-opacity="0.1" />
+    <circle cx="994" cy="109" r="5" fill="#f87171" fill-opacity="0.85" />
+    <circle cx="1012" cy="109" r="5" fill="#fbbf24" fill-opacity="0.85" />
+    <circle cx="1030" cy="109" r="5" fill="#34d399" fill-opacity="0.85" />
+    <rect x="1064" y="100" width="180" height="18" rx="9" fill="#ffffff" fill-opacity="0.07" />
+    <text x="1078" y="114" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="11" fill="#94a3b8">blocksmith.app/builder</text>
+    <rect x="1394" y="99" width="62" height="20" rx="10" fill="#6366f1" fill-opacity="0.28" stroke="#818cf8" stroke-opacity="0.4" />
+    <text x="1410" y="113" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#c7d2fe">Preview</text>
+
+    <!-- nav block -->
+    <rect x="992" y="154" width="460" height="30" rx="9" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.08" />
+    <circle cx="1010" cy="169" r="6" fill="#818cf8" fill-opacity="0.9" />
+    <rect x="1024" y="165" width="54" height="8" rx="4" fill="#ffffff" fill-opacity="0.5" />
+    <rect x="1300" y="166" width="30" height="6" rx="3" fill="#ffffff" fill-opacity="0.22" />
+    <rect x="1340" y="166" width="30" height="6" rx="3" fill="#ffffff" fill-opacity="0.22" />
+    <rect x="1380" y="164" width="48" height="11" rx="5.5" fill="#6366f1" fill-opacity="0.65" />
+
+    <!-- hero block -->
+    <rect x="992" y="198" width="460" height="144" rx="14" fill="url(#heroFill)" stroke="#818cf8" stroke-opacity="0.32" />
+    <rect x="1028" y="226" width="126" height="8" rx="4" fill="#a5b4fc" fill-opacity="0.85" />
+    <rect x="1150" y="220" width="174" height="18" rx="9" fill="#f8fafc" fill-opacity="0.92" />
+    <rect x="1130" y="246" width="214" height="18" rx="9" fill="#f8fafc" fill-opacity="0.92" />
+    <rect x="1156" y="278" width="162" height="7" rx="3.5" fill="#cbd5e1" fill-opacity="0.45" />
+    <rect x="1180" y="296" width="84" height="22" rx="11" fill="#ffffff" fill-opacity="0.9" />
+    <rect x="1200" y="304" width="44" height="6" rx="3" fill="#312e81" fill-opacity="0.75" />
+
+    <!-- lower blocks -->
+    <rect x="992" y="358" width="218" height="54" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.1" />
+    <rect x="1010" y="376" width="74" height="8" rx="4" fill="#ffffff" fill-opacity="0.5" />
+    <rect x="1010" y="392" width="120" height="6" rx="3" fill="#ffffff" fill-opacity="0.22" />
+    <rect x="1234" y="358" width="218" height="54" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.1" />
+    <rect x="1252" y="376" width="64" height="8" rx="4" fill="#ffffff" fill-opacity="0.5" />
+    <rect x="1252" y="392" width="110" height="6" rx="3" fill="#ffffff" fill-opacity="0.22" />
+  </g>
+
+  <!-- floating chips -->
+  <g filter="url(#chipShadow)">
+    <rect x="1268" y="54" width="212" height="42" rx="21" fill="#0f172a" fill-opacity="0.92" stroke="#34d399" stroke-opacity="0.35" />
+    <circle cx="1292" cy="75" r="9" fill="#34d399" fill-opacity="0.18" />
+    <path d="M1288 75.5l3 3 5.5-6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1310" y="81" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="14" font-weight="600" fill="#d1fae5">Clean HTML export</text>
+    <rect x="866" y="388" width="178" height="42" rx="21" fill="#0f172a" fill-opacity="0.92" stroke="#818cf8" stroke-opacity="0.4" />
+    <circle cx="890" cy="409" r="9" fill="#818cf8" fill-opacity="0.2" />
+    <circle cx="890" cy="409" r="3.5" fill="#a5b4fc" />
+    <text x="908" y="415" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="14" font-weight="600" fill="#e0e7ff">Live preview</text>
+  </g>
+</svg>

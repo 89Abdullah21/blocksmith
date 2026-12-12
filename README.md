@@ -1,77 +1,177 @@
-# Blocksmith
+<div align="center">
 
-A free, open-source platform where developers keep a personal library of reusable code blocks, share them with a community, and assemble complete websites using a visual builder.
+<img src="docs/assets/banner.png" alt="Blocksmith — build websites from reusable blocks" width="100%" />
 
-> **License:** To be decided before the repository is made public.
+<br />
+<br />
+
+**Your reusable blocks, organized. Your next website, minutes away.**
+
+Blocksmith is an open-source workspace for frontend builders. Keep a personal library of
+sections and snippets, remix the community's best work, and assemble complete landing pages in a
+visual builder — then export clean, production-ready HTML.
+
+<p>
+  <a href="#overview">Overview</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="docs/CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p>
+  <a href="https://nextjs.org"><img src="https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16" /></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white" alt="React 19" /></a>
+  <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" /></a>
+  <a href="https://tailwindcss.com"><img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" /></a>
+  <a href="https://supabase.com"><img src="https://img.shields.io/badge/Supabase-Postgres-1F2937?style=for-the-badge&logo=supabase&logoColor=3FCF8E" alt="Supabase" /></a>
+  <a href="https://vercel.com"><img src="https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Deployed on Vercel" /></a>
+</p>
+
+<p>
+  <a href="https://github.com/89Abdullah21/blocksmith/stargazers"><img src="https://img.shields.io/github/stars/89Abdullah21/blocksmith?style=for-the-badge&logo=github&color=6366F1&labelColor=0F172A" alt="GitHub stars" /></a>
+  <a href="docs/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="PRs welcome" /></a>
+  <img src="https://img.shields.io/badge/License-TBD-64748B?style=for-the-badge" alt="License to be decided" />
+</p>
+
+</div>
+
+---
+
+## Overview
+
+Blocksmith is built around one loop:
+
+> **Capture → Share → Compose → Ship**
+
+| Step        | What happens                                                                                                                              |
+| :---------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Capture** | Drop in an HTML section, a ZIP, or write it directly in the Monaco editor. Every save becomes a version you can preview and roll back.    |
+| **Share**   | Publish blocks to the community feed with an open-source license. Save, like, and fork anything you find.                                 |
+| **Compose** | Pick one block per section — header, hero, features, pricing, testimonials, CTA, footer — apply a theme, and preview at any device width. |
+| **Ship**    | Export a self-contained ZIP with `index.html`, assets, and credits. Drop it on any static host and go.                                    |
+
+No build pipeline to maintain, no lock-in, and no paywall. Previews run sandboxed, your library is
+private by default, and the exported HTML is yours.
 
 ---
 
 ## Features
 
-- **Personal library** — Upload and organize frontend blocks (HTML + Tailwind) and code snippets. Full version history, live sandboxed preview, Monaco editor, Markdown docs.
-- **Community feed** — Browse, save, like, and fork public blocks. Publish with open-source licenses.
-- **Visual site builder** — Pick blocks per section (header, hero, features, pricing, testimonials, CTA, footer), apply a theme, preview at desktop/tablet/mobile, and export a clean static ZIP.
+### 📚 Personal library
 
-## Stack
+Your own component workshop — always one search away.
 
-| Area        | Technology                             |
-| ----------- | -------------------------------------- |
-| Framework   | Next.js 16 (App Router)                |
-| UI          | React 19 + shadcn/ui + Tailwind CSS v4 |
-| Language    | TypeScript (strict)                    |
-| Auth & DB   | Supabase (PostgreSQL + RLS + Storage)  |
-| Code editor | Monaco Editor                          |
-| Builder     | Mustache templates + sandboxed iframe  |
-| Tests       | Vitest + Playwright                    |
-| Hosting     | Vercel                                 |
+- Upload **HTML files or ZIP bundles**, or write blocks directly in the **Monaco editor**
+- **Full version history** with changelogs, preview, and one-click restore
+- Live, **sandboxed preview** at desktop, tablet, and mobile widths
+- Rich metadata: title, description, category, tags, and Markdown docs
+- Fast library search and filtering
+
+### 🌍 Community feed
+
+Stand on the shoulders of other builders.
+
+- Browse public blocks with **save, like, and fork** actions
+- Publish your own work with an **open-source license**
+- Fork any block into your library and remix it
+- Discover new sections by category and popularity
+
+### 🧱 Visual site builder
+
+From empty page to landing page in minutes.
+
+- Seven section slots: **header, hero, features, pricing, testimonials, CTA, footer**
+- **Drag-to-reorder** sections and swap blocks without touching code
+- Theme controls for color, radius, and typography
+- Responsive preview for desktop, tablet, and mobile
+- **One-click ZIP export** with clean `index.html` and credits
+- Curated starter blocks for every section
+
+### 🔐 Built for trust
+
+- **Google and GitHub OAuth**, plus email/password and magic links
+- Sandboxed iframes and sanitized Markdown rendering
+- Supabase **Row Level Security** on every table
+- ZIP path-traversal protection and request rate limiting
+- Service-role keys stay server-side, always
 
 ---
 
-## Local setup
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screenshot-hero.png" alt="Blocksmith landing page with a glass navigation bar over a mountain backdrop" width="100%" />
+</p>
+
+<p align="center"><em>A calm, focused landing experience — glass surfaces, soft light, and a clear path in.</em></p>
+
+<p align="center">
+  <img src="docs/assets/screenshot-features.png" alt="Blocksmith feature cards: personal library, community feed, and visual site builder" width="100%" />
+</p>
+
+<p align="center"><em>One platform, three tools: your library, the community, and the builder.</em></p>
+
+---
+
+## Quick start
 
 ### Prerequisites
 
-- Node.js ≥ 22
-- A free [Supabase](https://supabase.com) project
-- (Optional) GitHub OAuth app and/or Google OAuth client for social login
+| Requirement                 | Notes                                   |
+| :-------------------------- | :-------------------------------------- |
+| **Node.js ≥ 22**            | Required by Next.js 16                  |
+| **A Supabase project**      | Free tier is enough                     |
+| **OAuth apps** _(optional)_ | Google and/or GitHub for social sign-in |
 
-### 1. Clone and install
+### 1 · Clone & install
 
 ```bash
-git clone <your-repo-url> blocksmith
+git clone https://github.com/89Abdullah21/blocksmith.git
 cd blocksmith
 npm install
 ```
 
-### 2. Create a Supabase project
+### 2 · Create a Supabase project
 
-1. Go to [supabase.com](https://supabase.com) → New project.
-2. In **Settings → API**, copy the **Project URL**, **anon key**, and **service_role key**.
+1. Go to [supabase.com](https://supabase.com) → **New project**.
+2. Open **Project Settings → API**.
+3. Copy the **Project URL**, **anon / publishable key**, and **service_role / secret key**.
 
-### 3. Set environment variables
+### 3 · Configure environment
 
 ```bash
 cp .env.example .env.local
-# Edit .env.local and fill in your Supabase values
 ```
 
-```
+Fill in `.env.local`:
+
+```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
-### 4. Run database migrations
+| Variable                        | Exposure        | Purpose                                   |
+| :------------------------------ | :-------------- | :---------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Browser         | Supabase project endpoint                 |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser         | Public API key, protected by RLS          |
+| `SUPABASE_SERVICE_ROLE_KEY`     | **Server only** | Privileged operations — never expose this |
+| `NEXT_PUBLIC_SITE_URL`          | Browser         | Canonical site URL used for redirects     |
 
-In your Supabase project, go to **SQL Editor** and run each file in order:
+### 4 · Run database migrations
 
-1. `supabase/migrations/001_initial_schema.sql`
-2. `supabase/migrations/002_rls_policies.sql`
-3. `supabase/migrations/003_storage.sql`
-4. `supabase/migrations/004_rate_limits.sql`
-5. `supabase/migrations/005_grants.sql`
-6. `supabase/seed.sql` (default categories)
+In the Supabase dashboard, open **SQL Editor** and run each file in order:
+
+1. [`001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
+2. [`002_rls_policies.sql`](supabase/migrations/002_rls_policies.sql)
+3. [`003_storage.sql`](supabase/migrations/003_storage.sql)
+4. [`004_rate_limits.sql`](supabase/migrations/004_rate_limits.sql)
+5. [`005_grants.sql`](supabase/migrations/005_grants.sql)
+6. [`seed.sql`](supabase/seed.sql) — default categories
 
 Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
 
@@ -79,140 +179,241 @@ Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
 supabase db push
 ```
 
-### 5. Enable social login (optional)
+<details>
+<summary><strong>5 · Enable Google & GitHub sign-in (optional)</strong></summary>
 
-The app supports **Google** and **GitHub** OAuth. Both providers redirect through Supabase, so the callback URL is always:
+<br />
 
-```
+Both providers redirect through Supabase, so the callback URL is always:
+
+```text
 https://<project-ref>.supabase.co/auth/v1/callback
 ```
 
 **Google**
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**.
-2. Add the authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
-3. In Supabase: **Authentication → Providers → Google** → enable, then paste the Client ID and Client Secret.
+1. Open the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**.
+2. Add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+3. In Supabase, go to **Authentication → Providers → Google**, enable it, and paste the **Client ID** and **Client Secret**.
 
 **GitHub**
 
-1. Create a GitHub OAuth app at **GitHub → Settings → Developer Settings → OAuth Apps**.
+1. Create an OAuth app under **GitHub → Settings → Developer settings → OAuth Apps**.
 2. Set the callback URL to `https://<project-ref>.supabase.co/auth/v1/callback`.
-3. In Supabase: **Authentication → Providers → GitHub** → enable and add Client ID + Secret.
+3. In Supabase, go to **Authentication → Providers → GitHub**, enable it, and add the **Client ID** and **Secret**.
 
-Also set **Authentication → URL Configuration → Site URL** to your deployed URL and add `https://your-domain/**` (plus `http://localhost:3000/**` for local development) to the allowed redirect URLs.
+Finally, set **Authentication → URL Configuration → Site URL** to your deployed domain and add both
+`https://your-domain/**` and `http://localhost:3000/**` to the allowed redirect URLs.
 
-### 6. Run the dev server
+</details>
+
+### 6 · Start building
 
 ```bash
 npm run dev
-# Open http://localhost:3000
 ```
+
+Open **[http://localhost:3000](http://localhost:3000)** and create your first block.
 
 ---
 
-## Available scripts
+## Tech stack
 
-| Command             | Description                 |
-| ------------------- | --------------------------- |
-| `npm run dev`       | Start development server    |
-| `npm run build`     | Production build            |
-| `npm run lint`      | ESLint                      |
-| `npm run typecheck` | TypeScript check (no emit)  |
-| `npm run test`      | Vitest unit tests           |
-| `npm run test:e2e`  | Playwright end-to-end tests |
-| `npm run format`    | Prettier format             |
+| Layer                  | Technology                                                                  |
+| :--------------------- | :-------------------------------------------------------------------------- |
+| **Framework**          | Next.js 16 (App Router, Turbopack, proxy middleware)                        |
+| **UI**                 | React 19, [shadcn/ui](https://ui.shadcn.com), Tailwind CSS v4, Lucide icons |
+| **Language**           | TypeScript (strict)                                                         |
+| **Data & auth**        | Supabase — PostgreSQL, RLS, Storage, OAuth                                  |
+| **Code editor**        | Monaco Editor                                                               |
+| **Builder**            | Mustache templates + sandboxed iframes + JSZip                              |
+| **Forms & validation** | React Hook Form + Zod                                                       |
+| **Data fetching**      | TanStack Query                                                              |
+| **Testing**            | Vitest + Testing Library + Playwright                                       |
+| **Hosting**            | Vercel                                                                      |
 
 ---
 
 ## Project structure
 
-```
+```text
 src/
-  app/
-    (marketing)/     Landing page
-    (auth)/          Login, signup, reset-password, callback
-    (app)/           Protected app pages (dashboard, library, sites…)
-    api/             Route handlers
-  components/
-    ui/              shadcn/ui primitives
-    layout/          Sidebar, topbar
-    shared/          Theme provider, command palette
-  lib/
-    supabase/        Server and client helpers
-    blocks/          Block schema, validator, renderer, sanitizer
-    sites/           Site renderer and exporter
-    utils/           Shared utilities
-  types/             TypeScript types (mirrors DB schema)
+├─ app/
+│  ├─ (marketing)/      Landing page and public shell
+│  ├─ (auth)/           Login, signup, reset password, OAuth callback
+│  ├─ (app)/            Protected pages: dashboard, library, explore, sites, settings
+│  ├─ actions/          Server actions
+│  └─ api/              Route handlers (health, file streaming)
+├─ components/
+│  ├─ auth/             Shared OAuth buttons
+│  ├─ layout/           Glass sidebar and topbar
+│  ├─ marketing/        Site header, footer, marketing sections
+│  ├─ shared/           Theme provider, command palette, atmosphere, icons
+│  └─ ui/               shadcn/ui primitives
+├─ lib/
+│  ├─ supabase/         Browser and server clients
+│  ├─ blocks/           Block schema, validator, renderer, sanitizer
+│  ├─ sites/            Site renderer and ZIP exporter
+│  └─ utils/            Shared helpers
+└─ types/               TypeScript types mirroring the database schema
+
 supabase/
-  migrations/        SQL migration files
-  seed.sql           Default categories
+├─ migrations/          Schema, RLS, storage, rate limits, grants
+└─ seed.sql             Default categories
+
 docs/
-  BLOCK_STANDARD.md  Block specification
-  ARCHITECTURE.md    ER diagram, system design
-  SECURITY.md        Threat model and controls
-  CONTRIBUTING.md    How to contribute
+├─ assets/              README banner and screenshots
+├─ ARCHITECTURE.md      ER diagram and system design
+├─ BLOCK_STANDARD.md    Block specification
+├─ SECURITY.md          Threat model and controls
+└─ CONTRIBUTING.md      Contribution guide
+
 tests/
-  unit/              Vitest unit tests
-  e2e/               Playwright end-to-end tests
+├─ unit/                Vitest unit tests
+└─ e2e/                 Playwright end-to-end tests
 ```
 
 ---
 
-## Block Standard
+## Scripts
 
-Blocks are HTML + Tailwind sections that pass the **Block Standard** checker. See [`docs/BLOCK_STANDARD.md`](docs/BLOCK_STANDARD.md) for the full specification.
+| Command              | Description                        |
+| :------------------- | :--------------------------------- |
+| `npm run dev`        | Start the development server       |
+| `npm run build`      | Create a production build          |
+| `npm run start`      | Serve the production build         |
+| `npm run lint`       | Run ESLint (zero warnings allowed) |
+| `npm run typecheck`  | Type-check with `tsc --noEmit`     |
+| `npm run test`       | Run Vitest unit tests              |
+| `npm run test:watch` | Run unit tests in watch mode       |
+| `npm run test:e2e`   | Run Playwright end-to-end tests    |
+| `npm run format`     | Format the repo with Prettier      |
+
+---
+
+## Architecture
+
+| Document                                     | What's inside                                                        |
+| :------------------------------------------- | :------------------------------------------------------------------- |
+| [**Architecture**](docs/ARCHITECTURE.md)     | ER diagram, request flow, rendering pipeline, and design decisions   |
+| [**Block Standard**](docs/BLOCK_STANDARD.md) | Required file layout, metadata schema, scoping rules, and validation |
+| [**Security**](docs/SECURITY.md)             | Threat model, sandboxing model, RLS, and disclosure policy           |
+
+Blocks are **HTML + Tailwind** sections that pass the Block Standard checker. On upload, Blocksmith
+validates the bundle, sanitizes markup, stores files in Supabase Storage, and renders previews inside
+a locked-down iframe. Site exports use the same renderer, so what you preview is what you ship.
 
 ---
 
 ## Deploying to Vercel
 
-1. Push to GitHub.
-2. Import the repo in [vercel.com](https://vercel.com).
-3. Add **all** of these under **Project Settings → Environment Variables** for the **Production** (and Preview) environment:
+1. Push the repository to GitHub.
+2. Import it at [vercel.com/new](https://vercel.com/new).
+3. Add the environment variables under **Project Settings → Environment Variables** for **Production**
+   and **Preview**:
 
    | Variable                        | Value                               |
-   | ------------------------------- | ----------------------------------- |
+   | :------------------------------ | :---------------------------------- |
    | `NEXT_PUBLIC_SUPABASE_URL`      | `https://<project-ref>.supabase.co` |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable / anon key     |
    | `SUPABASE_SERVICE_ROLE_KEY`     | Supabase secret / service-role key  |
+   | `NEXT_PUBLIC_SITE_URL`          | `https://your-domain.com`           |
 
-4. Deploy (or **Redeploy** from the Deployments tab if you changed variables).
+4. Deploy — or choose **Redeploy** if the variables were added after the last build.
 
-> **Important:** `NEXT_PUBLIC_*` variables are inlined into the bundle during `next build`. Adding or changing them on Vercel does **not** affect an existing deployment — you must trigger a new build. If they are missing, the proxy (middleware) throws on every request and Vercel returns a site-wide **Internal Server Error**.
+> [!IMPORTANT]
+> `NEXT_PUBLIC_*` values are inlined at build time. Changing them on Vercel does **not** update an
+> existing deployment — you must trigger a new build. If they are missing, the proxy throws on every
+> request and Vercel serves a site-wide **Internal Server Error**.
 
-After deploying, check `https://<your-domain>/api/health`:
+Verify the deployment:
+
+```bash
+curl https://your-domain.com/api/health
+```
 
 ```json
 { "ok": true, "supabaseConfigured": true, "serviceRoleConfigured": true }
 ```
 
-If `supabaseConfigured` is `false`, the variables were not present at build time.
+If `supabaseConfigured` is `false`, the Supabase variables were not present during the build.
 
-### Database privileges
+### Troubleshooting
 
-If pages render but queries fail with `permission denied for table ...` (SQLSTATE `42501`), run `supabase/migrations/005_grants.sql` in the SQL Editor. It grants the `anon`, `authenticated`, and `service_role` roles access while RLS policies still control row visibility.
-
----
-
-## Roadmap (out of scope for v1)
-
-- React/JSX blocks via Sandpack
-- Multi-page sites
-- GitHub push and one-click Vercel/Netlify deploy from builder
-- Compiled Tailwind CSS at export time (currently CDN)
-- Team libraries and collaboration
-- AI-assisted block generation
-- Import from GitHub
-- Usage analytics
+| Symptom                                   | Fix                                                                                            |
+| :---------------------------------------- | :--------------------------------------------------------------------------------------------- |
+| Site-wide **Internal Server Error**       | Add the Supabase variables, then **redeploy** (not just restart)                               |
+| `permission denied for table …` (`42501`) | Run [`005_grants.sql`](supabase/migrations/005_grants.sql) in the SQL Editor                   |
+| `redirect_uri_mismatch` on sign-in        | Add the Supabase callback URL to the provider and the site URL to Supabase's allowed redirects |
+| Queries return empty data                 | Check RLS policies and confirm the user is authenticated                                       |
 
 ---
 
-## Screenshots
+## Roadmap
 
-_Coming soon_
+- [ ] React / JSX blocks via Sandpack
+- [ ] Multi-page sites
+- [ ] GitHub push and one-click Vercel / Netlify deploy from the builder
+- [ ] Compiled Tailwind CSS at export time (currently the CDN build)
+- [ ] Team libraries and real-time collaboration
+- [ ] AI-assisted block generation
+- [ ] Import blocks from GitHub
+- [ ] Usage analytics
+
+Have an idea that belongs here? [Open an issue](https://github.com/89Abdullah21/blocksmith/issues)
+or start a discussion.
 
 ---
 
 ## Contributing
 
-See [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
+Contributions of every size are welcome — new blocks, bug fixes, docs, and design polish.
+
+1. Fork the repo and branch from `main`.
+2. Make your change and add tests where it matters.
+3. Run the full check suite:
+
+   ```bash
+   npm run lint && npm run typecheck && npm run test && npm run build
+   ```
+
+4. Open a pull request explaining **what** changed and **why**.
+
+We follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(builder): …`,
+`fix(preview): …`, `docs(block-standard): …`). See [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+for conventions and the starter-block guide.
+
+> [!TIP]
+> Adding a starter block? [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) walks through the
+> `block.html` + `block.json` + `README.md` layout for each slot.
+
+---
+
+## License
+
+The license is **to be decided before the repository is made public**. Until then, all rights are
+reserved by the author. This section will be updated with the final license and a `LICENSE` file.
+
+---
+
+## Acknowledgements
+
+- [Next.js](https://nextjs.org), [React](https://react.dev), and [Tailwind CSS](https://tailwindcss.com)
+- [shadcn/ui](https://ui.shadcn.com) for the component foundation
+- [Supabase](https://supabase.com) for the database, auth, and storage layer
+- [Monaco Editor](https://microsoft.github.io/monaco-editor/) and [JSZip](https://stuk.github.io/jszip/)
+- [Unsplash](https://unsplash.com) for the atmospheric photography used in the UI
+  ([attribution](public/images/ATTRIBUTION.md))
+- Every contributor who shares a block with the community
+
+---
+
+<div align="center">
+
+**Build once. Reuse everywhere.**
+
+If Blocksmith saves you time, consider giving it a ⭐ — it helps other builders find it.
+
+<sub>Built with Next.js, Tailwind CSS, and Supabase.</sub>
+
+</div>
