@@ -1,0 +1,13 @@
+[1mdiff --git a/.env.example b/.env.example[m
+[1mindex ea924a1..6ced2a3 100644[m
+[1m--- a/.env.example[m
+[1m+++ b/.env.example[m
+[36m@@ -3,7 +3,7 @@[m [mNEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co[m
+ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key[m
+ [m
+ # Service role key - NEVER expose to the browser, server-side only[m
+[31m-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key[m
+[32m+[m[32mSUPABASE_SERVICE_ROLE_KEY=your-supabase-secret-key[m
+ [m
+ # The public URL of your deployment (no trailing slash)[m
+ NEXT_PUBLIC_SITE_URL=http://localhost:3000[m

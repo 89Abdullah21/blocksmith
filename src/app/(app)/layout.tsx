@@ -3,9 +3,21 @@ import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { CommandPalette } from "@/components/shared/command-palette";
+import { MISSING_SUPABASE_ENV_MESSAGE, isSupabaseConfigured } from "@/lib/env";
 import type { Profile } from "@/types/database";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  if (!isSupabaseConfigured()) {
+    return (
+      <div className="bg-background flex min-h-screen items-center justify-center p-6">
+        <div className="bg-card max-w-lg rounded-xl border p-8 text-center shadow-sm">
+          <h1 className="text-lg font-semibold">Configuration required</h1>
+          <p className="text-muted-foreground mt-2 text-sm">{MISSING_SUPABASE_ENV_MESSAGE}</p>
+        </div>
+      </div>
+    );
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -27,7 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   > | null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="bg-background flex h-screen overflow-hidden">
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar

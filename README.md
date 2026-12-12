@@ -14,16 +14,16 @@ A free, open-source platform where developers keep a personal library of reusabl
 
 ## Stack
 
-| Area | Technology |
-|---|---|
-| Framework | Next.js 16 (App Router) |
-| UI | React 19 + shadcn/ui + Tailwind CSS v4 |
-| Language | TypeScript (strict) |
-| Auth & DB | Supabase (PostgreSQL + RLS + Storage) |
-| Code editor | Monaco Editor |
-| Builder | Mustache templates + sandboxed iframe |
-| Tests | Vitest + Playwright |
-| Hosting | Vercel |
+| Area        | Technology                             |
+| ----------- | -------------------------------------- |
+| Framework   | Next.js 16 (App Router)                |
+| UI          | React 19 + shadcn/ui + Tailwind CSS v4 |
+| Language    | TypeScript (strict)                    |
+| Auth & DB   | Supabase (PostgreSQL + RLS + Storage)  |
+| Code editor | Monaco Editor                          |
+| Builder     | Mustache templates + sandboxed iframe  |
+| Tests       | Vitest + Playwright                    |
+| Hosting     | Vercel                                 |
 
 ---
 
@@ -69,9 +69,12 @@ In your Supabase project, go to **SQL Editor** and run each file in order:
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_rls_policies.sql`
 3. `supabase/migrations/003_storage.sql`
-4. `supabase/seed.sql` (default categories)
+4. `supabase/migrations/004_rate_limits.sql`
+5. `supabase/migrations/005_grants.sql`
+6. `supabase/seed.sql` (default categories)
 
 Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
+
 ```bash
 supabase db push
 ```
@@ -93,15 +96,15 @@ npm run dev
 
 ## Available scripts
 
-| Command | Description |
-|---|---|
-| `npm run dev` | Start development server |
-| `npm run build` | Production build |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript check (no emit) |
-| `npm run test` | Vitest unit tests |
-| `npm run test:e2e` | Playwright end-to-end tests |
-| `npm run format` | Prettier format |
+| Command             | Description                 |
+| ------------------- | --------------------------- |
+| `npm run dev`       | Start development server    |
+| `npm run build`     | Production build            |
+| `npm run lint`      | ESLint                      |
+| `npm run typecheck` | TypeScript check (no emit)  |
+| `npm run test`      | Vitest unit tests           |
+| `npm run test:e2e`  | Playwright end-to-end tests |
+| `npm run format`    | Prettier format             |
 
 ---
 
@@ -149,8 +152,29 @@ Blocks are HTML + Tailwind sections that pass the **Block Standard** checker. Se
 
 1. Push to GitHub.
 2. Import the repo in [vercel.com](https://vercel.com).
-3. Set the same environment variables from your `.env.local`.
-4. Deploy!
+3. Add **all** of these under **Project Settings → Environment Variables** for the **Production** (and Preview) environment:
+
+   | Variable                        | Value                               |
+   | ------------------------------- | ----------------------------------- |
+   | `NEXT_PUBLIC_SUPABASE_URL`      | `https://<project-ref>.supabase.co` |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable / anon key     |
+   | `SUPABASE_SERVICE_ROLE_KEY`     | Supabase secret / service-role key  |
+
+4. Deploy (or **Redeploy** from the Deployments tab if you changed variables).
+
+> **Important:** `NEXT_PUBLIC_*` variables are inlined into the bundle during `next build`. Adding or changing them on Vercel does **not** affect an existing deployment — you must trigger a new build. If they are missing, the proxy (middleware) throws on every request and Vercel returns a site-wide **Internal Server Error**.
+
+After deploying, check `https://<your-domain>/api/health`:
+
+```json
+{ "ok": true, "supabaseConfigured": true, "serviceRoleConfigured": true }
+```
+
+If `supabaseConfigured` is `false`, the variables were not present at build time.
+
+### Database privileges
+
+If pages render but queries fail with `permission denied for table ...` (SQLSTATE `42501`), run `supabase/migrations/005_grants.sql` in the SQL Editor. It grants the `anon`, `authenticated`, and `service_role` roles access while RLS policies still control row visibility.
 
 ---
 
