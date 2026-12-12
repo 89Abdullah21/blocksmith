@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -20,71 +22,170 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 3px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 224 71% 4%;
+    color-scheme: light;
+
+    /* Clean white + soft neutral gray */
+    --background: 220 33% 98%;
+    --foreground: 224 32% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 224 71% 4%;
+    --card-foreground: 224 32% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 224 71% 4%;
-    --primary: 262 83% 58%;
+    --popover-foreground: 224 32% 12%;
+    --primary: 232 68% 56%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 220 9% 46%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 220 14% 96%;
-    --accent-foreground: 224 71% 4%;
-    --destructive: 0 84% 60%;
+    --secondary: 220 22% 96%;
+    --secondary-foreground: 224 16% 32%;
+    --muted: 220 22% 96%;
+    --muted-foreground: 220 10% 44%;
+    --accent: 220 24% 95%;
+    --accent-foreground: 224 32% 16%;
+    --destructive: 0 72% 52%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 262 83% 58%;
-    --radius: 0.625rem;
+    --border: 220 18% 90%;
+    --input: 220 18% 89%;
+    --ring: 232 68% 56%;
+    --radius: 0.875rem;
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 213 31% 91%;
-    --card: 224 71% 6%;
-    --card-foreground: 213 31% 91%;
-    --popover: 224 71% 6%;
-    --popover-foreground: 213 31% 91%;
-    --primary: 263 70% 60%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 215 28% 17%;
-    --secondary-foreground: 213 31% 91%;
-    --muted: 215 28% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 215 28% 17%;
-    --accent-foreground: 213 31% 91%;
-    --destructive: 0 63% 51%;
+    color-scheme: dark;
+
+    --background: 224 32% 8%;
+    --foreground: 220 24% 94%;
+    --card: 224 30% 11%;
+    --card-foreground: 220 24% 94%;
+    --popover: 224 30% 11%;
+    --popover-foreground: 220 24% 94%;
+    --primary: 232 80% 68%;
+    --primary-foreground: 224 40% 10%;
+    --secondary: 223 22% 17%;
+    --secondary-foreground: 220 20% 90%;
+    --muted: 223 22% 17%;
+    --muted-foreground: 220 12% 64%;
+    --accent: 223 22% 19%;
+    --accent-foreground: 220 24% 94%;
+    --destructive: 0 62% 56%;
     --destructive-foreground: 0 0% 100%;
-    --border: 215 28% 17%;
-    --input: 215 28% 17%;
-    --ring: 263 70% 60%;
+    --border: 223 18% 22%;
+    --input: 223 18% 24%;
+    --ring: 232 80% 68%;
   }
 
   * {
     border-color: hsl(var(--border));
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.16);
+    color: hsl(var(--foreground));
   }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+
+  /* Frosted translucent surface used across the app. */
+  .glass {
+    background-color: rgb(255 255 255 / 0.58);
+    border: 1px solid rgb(255 255 255 / 0.72);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.7),
+      0 24px 60px -32px rgb(15 23 42 / 0.32);
+  }
+
+  .glass-strong {
+    background-color: rgb(255 255 255 / 0.78);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.85),
+      0 30px 70px -34px rgb(15 23 42 / 0.35);
+  }
+
+  .glass-subtle {
+    background-color: rgb(255 255 255 / 0.42);
+    border: 1px solid rgb(255 255 255 / 0.6);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.55);
+  }
+
+  .dark .glass {
+    background-color: rgb(15 23 42 / 0.5);
+    border-color: rgb(255 255 255 / 0.09);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.06),
+      0 24px 60px -32px rgb(0 0 0 / 0.75);
+  }
+
+  .dark .glass-strong {
+    background-color: rgb(15 23 42 / 0.68);
+    border-color: rgb(255 255 255 / 0.1);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.07),
+      0 30px 70px -34px rgb(0 0 0 / 0.8);
+  }
+
+  .dark .glass-subtle {
+    background-color: rgb(15 23 42 / 0.4);
+    border-color: rgb(255 255 255 / 0.07);
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.05);
+  }
+
+  .hover-lift {
+    transition:
+      transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 0.35s ease;
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-3px);
+    border-color: rgb(255 255 255 / 0.95);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+      0 32px 70px -30px rgb(15 23 42 / 0.4);
+  }
+
+  .dark .hover-lift:hover {
+    border-color: rgb(255 255 255 / 0.16);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.08),
+      0 32px 70px -30px rgb(0 0 0 / 0.85);
+  }
+
+  /* Thin scrollbars that suit the light glass aesthetic. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
   }
 }

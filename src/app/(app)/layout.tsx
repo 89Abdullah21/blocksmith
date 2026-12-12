@@ -3,14 +3,16 @@ import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { CommandPalette } from "@/components/shared/command-palette";
+import { Atmosphere } from "@/components/shared/atmosphere";
 import { MISSING_SUPABASE_ENV_MESSAGE, isSupabaseConfigured } from "@/lib/env";
 import type { Profile } from "@/types/database";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   if (!isSupabaseConfigured()) {
     return (
-      <div className="bg-background flex min-h-screen items-center justify-center p-6">
-        <div className="bg-card max-w-lg rounded-xl border p-8 text-center shadow-sm">
+      <div className="relative flex min-h-screen items-center justify-center p-6">
+        <Atmosphere />
+        <div className="glass max-w-lg rounded-3xl p-8 text-center">
           <h1 className="text-lg font-semibold">Configuration required</h1>
           <p className="text-muted-foreground mt-2 text-sm">{MISSING_SUPABASE_ENV_MESSAGE}</p>
         </div>
@@ -39,7 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   > | null;
 
   return (
-    <div className="bg-background flex h-screen overflow-hidden">
+    <div className="relative flex h-screen overflow-hidden">
+      <Atmosphere variant="app" />
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar
@@ -50,7 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             avatarUrl: profile?.avatar_url ?? null,
           }}
         />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="flex-1 scrollbar-thin overflow-y-auto p-4 sm:p-6">{children}</main>
       </div>
       <CommandPalette />
     </div>

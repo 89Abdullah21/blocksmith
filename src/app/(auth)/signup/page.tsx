@@ -83,12 +83,7 @@ export default function SignupPage() {
         <CardDescription>Free forever. No credit card required.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={handleGitHub}
-          disabled={oauthLoading}
-        >
+        <Button variant="outline" className="w-full" onClick={handleGitHub} disabled={oauthLoading}>
           {oauthLoading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (
@@ -102,7 +97,9 @@ export default function SignupPage() {
             <Separator />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">or</span>
+            <span className="text-muted-foreground bg-white/70 px-2 backdrop-blur-sm dark:bg-slate-900/70">
+              or
+            </span>
           </div>
         </div>
 
@@ -116,7 +113,7 @@ export default function SignupPage() {
               {...register("username")}
             />
             {errors.username && (
-              <p className="text-xs text-destructive">{errors.username.message}</p>
+              <p className="text-destructive text-xs">{errors.username.message}</p>
             )}
           </div>
           <div className="space-y-2">
@@ -128,9 +125,7 @@ export default function SignupPage() {
               autoComplete="email"
               {...register("email")}
             />
-            {errors.email && (
-              <p className="text-xs text-destructive">{errors.email.message}</p>
-            )}
+            {errors.email && <p className="text-destructive text-xs">{errors.email.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
@@ -141,7 +136,7 @@ export default function SignupPage() {
               {...register("password")}
             />
             {errors.password && (
-              <p className="text-xs text-destructive">{errors.password.message}</p>
+              <p className="text-destructive text-xs">{errors.password.message}</p>
             )}
           </div>
           <Button className="w-full" type="submit" disabled={loading}>
@@ -150,13 +145,13 @@ export default function SignupPage() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-center text-sm">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href="/login" className="text-primary font-medium hover:underline">
             Sign in
           </Link>
         </p>
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-center text-xs">
           By creating an account, you agree to our terms of service.
         </p>
       </CardContent>

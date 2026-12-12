@@ -95,12 +95,7 @@ export function LoginForm() {
       </CardHeader>
       <CardContent className="space-y-4">
         {/* GitHub OAuth */}
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={handleGitHub}
-          disabled={oauthLoading}
-        >
+        <Button variant="outline" className="w-full" onClick={handleGitHub} disabled={oauthLoading}>
           {oauthLoading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (
@@ -114,7 +109,9 @@ export function LoginForm() {
             <Separator />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">or</span>
+            <span className="text-muted-foreground bg-white/70 px-2 backdrop-blur-sm dark:bg-slate-900/70">
+              or
+            </span>
           </div>
         </div>
 
@@ -129,16 +126,14 @@ export function LoginForm() {
               autoComplete="email"
               {...register("email")}
             />
-            {errors.email && (
-              <p className="text-xs text-destructive">{errors.email.message}</p>
-            )}
+            {errors.email && <p className="text-destructive text-xs">{errors.email.message}</p>}
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="password">Password</Label>
               <Link
                 href="/reset-password"
-                className="text-xs text-muted-foreground hover:text-primary"
+                className="text-muted-foreground hover:text-primary text-xs"
               >
                 Forgot password?
               </Link>
@@ -150,7 +145,7 @@ export function LoginForm() {
               {...register("password")}
             />
             {errors.password && (
-              <p className="text-xs text-destructive">{errors.password.message}</p>
+              <p className="text-destructive text-xs">{errors.password.message}</p>
             )}
           </div>
           <Button className="w-full" type="submit" disabled={loading}>
@@ -164,7 +159,9 @@ export function LoginForm() {
             <Separator />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">or magic link</span>
+            <span className="text-muted-foreground bg-white/70 px-2 backdrop-blur-sm dark:bg-slate-900/70">
+              or magic link
+            </span>
           </div>
         </div>
 
@@ -182,9 +179,9 @@ export function LoginForm() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-center text-sm">
           Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-medium text-primary hover:underline">
+          <Link href="/signup" className="text-primary font-medium hover:underline">
             Sign up
           </Link>
         </p>
