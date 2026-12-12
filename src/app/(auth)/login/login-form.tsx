@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
+import { getAuthErrorMessage } from "@/lib/auth/errors";
 
 const schema = z.object({
   email: z.string().email("Please enter a valid email"),
@@ -36,18 +37,22 @@ export function LoginForm() {
 
   async function onSubmit(data: FormData) {
     setLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email: data.email,
-      password: data.password,
-    });
-    if (error) {
-      toast.error(error.message);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email: data.email,
+        password: data.password,
+      });
+
+      if (error) throw error;
+
+      router.push(redirectTo);
+      router.refresh();
+    } catch (error) {
+      toast.error(getAuthErrorMessage(error));
+    } finally {
       setLoading(false);
-      return;
     }
-    router.push(redirectTo);
-    router.refresh();
   }
 
   async function handleMagicLink(e: React.FormEvent<HTMLFormElement>) {
@@ -56,19 +61,21 @@ export function LoginForm() {
     const emailInput = form.elements.namedItem("magic-email") as HTMLInputElement;
     if (!emailInput.value) return;
     setLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      email: emailInput.value,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=${redirectTo}`,
-      },
-    });
-    if (error) {
-      toast.error(error.message);
-    } else {
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOtp({
+        email: emailInput.value,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=${redirectTo}`,
+        },
+      });
+      if (error) throw error;
       toast.success("Magic link sent — check your email!");
+    } catch (error) {
+      toast.error(getAuthErrorMessage(error));
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   return (

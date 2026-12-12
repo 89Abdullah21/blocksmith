@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
+import { getAuthErrorMessage } from "@/lib/auth/errors";
 
 const schema = z.object({
   username: z
@@ -42,22 +43,32 @@ export default function SignupPage() {
 
   async function onSubmit(data: FormData) {
     setLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
-      email: data.email,
-      password: data.password,
-      options: {
-        data: { username: data.username },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    if (error) {
-      toast.error(error.message);
+    try {
+      const supabase = createClient();
+      const { data: result, error } = await supabase.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          data: { username: data.username },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) throw error;
+
+      if (result.session) {
+        toast.success("Account created. Welcome to Blocksmith!");
+        router.push("/dashboard");
+        router.refresh();
+      } else {
+        toast.success("Account created! Check your email to confirm your address.");
+        router.push("/login");
+      }
+    } catch (error) {
+      toast.error(getAuthErrorMessage(error));
+    } finally {
       setLoading(false);
-      return;
     }
-    toast.success("Account created! Check your email to confirm.");
-    router.push("/login");
   }
 
   return (

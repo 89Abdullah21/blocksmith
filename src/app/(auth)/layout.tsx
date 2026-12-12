@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Boxes } from "lucide-react";
 import { Atmosphere } from "@/components/shared/atmosphere";
+import { getSupabaseConfigIssue } from "@/lib/env";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
+  const configIssue = getSupabaseConfigIssue();
+
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden p-4 py-12">
       <Atmosphere variant="marketing" />
@@ -17,7 +20,16 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <p className="text-muted-foreground text-sm">Build with blocks. Ship faster.</p>
       </div>
 
-      <div className="w-full max-w-sm">{children}</div>
+      <div className="w-full max-w-sm">
+        {configIssue ? (
+          <div className="glass rounded-3xl p-6 text-center">
+            <h1 className="text-lg font-semibold">Supabase setup required</h1>
+            <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{configIssue}</p>
+          </div>
+        ) : (
+          children
+        )}
+      </div>
 
       <p className="text-muted-foreground mt-8 text-center text-xs">
         Secure by design · Your code is private by default

@@ -4,17 +4,19 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { CommandPalette } from "@/components/shared/command-palette";
 import { Atmosphere } from "@/components/shared/atmosphere";
-import { MISSING_SUPABASE_ENV_MESSAGE, isSupabaseConfigured } from "@/lib/env";
+import { getSupabaseConfigIssue } from "@/lib/env";
 import type { Profile } from "@/types/database";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  if (!isSupabaseConfigured()) {
+  const configIssue = getSupabaseConfigIssue();
+
+  if (configIssue) {
     return (
       <div className="relative flex min-h-screen items-center justify-center p-6">
         <Atmosphere />
         <div className="glass max-w-lg rounded-3xl p-8 text-center">
           <h1 className="text-lg font-semibold">Configuration required</h1>
-          <p className="text-muted-foreground mt-2 text-sm">{MISSING_SUPABASE_ENV_MESSAGE}</p>
+          <p className="text-muted-foreground mt-2 text-sm">{configIssue}</p>
         </div>
       </div>
     );
@@ -34,6 +36,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .select("username, display_name, avatar_url")
     .eq("id", user.id)
     .single();
+
+  if (profileRes.error?.code === "42501") {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center p-6">
+        <Atmosphere />
+        <div className="glass max-w-lg rounded-3xl p-8 text-center">
+          <h1 className="text-lg font-semibold">Database permissions required</h1>
+          <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+            The Supabase API roles are missing table grants. Open the Supabase SQL Editor, run{" "}
+            <code className="rounded-md bg-white/70 px-1.5 py-0.5 text-xs dark:bg-white/10">
+              supabase/migrations/005_grants.sql
+            </code>
+            , then reload this page.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const profile = profileRes.data as Pick<
     Profile,
