@@ -1,17 +1,25 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
-import { MISSING_SUPABASE_ENV_MESSAGE, getSupabaseEnv } from "@/lib/env";
+import { getSupabaseConfigIssue, getSupabaseEnv } from "@/lib/env";
 
-export async function proxy(request: NextRequest) {
-  // Never take the whole site down because of missing configuration: public
-  // routes still render and protected routes surface a clear error instead of
-  // an opaque 500 on every request.
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    console.error(`[proxy] ${MISSING_SUPABASE_ENV_MESSAGE}`);
-    return NextResponse.next({ request });
-  }
+const APP_PATH_PREFIXES = [
+  "/dashboard",
+  "/library",
+  "/explore",
+  "/sites",
+  "/settings",
+  "/u",
+  "/admin",
+];
 
+function isAppPath(pathname: string) {
+  return APP_PATH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+async function handleRequest(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
   const { url, anonKey } = getSupabaseEnv();
 
@@ -37,12 +45,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Protect all (app) routes
-  const isAppRoute =
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/library") ||
-    pathname.startsWith("/explore") ||
-    pathname.startsWith("/sites") ||
-    pathname.startsWith("/settings");
+  const isAppRoute = isAppPath(pathname);
 
   if (isAppRoute && !user) {
     const url = request.nextUrl.clone();
@@ -64,6 +67,41 @@ export async function proxy(request: NextRequest) {
   }
 
   return supabaseResponse;
+}
+
+export async function proxy(request: NextRequest) {
+  // Never take the whole site down because of a configuration problem: public
+  // routes still render, and protected routes surface a clear setup screen from
+  // their layouts. Throwing here turns every request into a bare 500 (this is
+  // exactly what happened on Vercel when the Supabase URL was a placeholder).
+  const configIssue = getSupabaseConfigIssue();
+
+  if (configIssue) {
+    console.error(`[proxy] Skipping Supabase session check: ${configIssue}`);
+
+    // App pages query Supabase in the page component itself, so send users to
+    // the setup screen (rendered by the auth layout) instead of letting those
+    // pages throw while the environment is unusable.
+    if (isAppPath(request.nextUrl.pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+
+    return NextResponse.next({ request });
+  }
+
+  try {
+    return await handleRequest(request);
+  } catch (error) {
+    // A network hiccup or a malformed credential must not break the site.
+    console.error(
+      "[proxy] Supabase session check failed; continuing without auth redirects.",
+      error,
+    );
+    return NextResponse.next({ request });
+  }
 }
 
 export const config = {
