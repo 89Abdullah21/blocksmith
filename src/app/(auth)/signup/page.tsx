@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { GithubIcon } from "@/components/shared/github-icon";
+import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +33,6 @@ type FormData = z.infer<typeof schema>;
 export default function SignupPage() {
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
-  const [oauthLoading, setOauthLoading] = React.useState(false);
 
   const {
     register,
@@ -61,21 +60,6 @@ export default function SignupPage() {
     router.push("/login");
   }
 
-  async function handleGitHub() {
-    setOauthLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "github",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    if (error) {
-      toast.error(error.message);
-      setOauthLoading(false);
-    }
-  }
-
   return (
     <Card>
       <CardHeader className="space-y-1">
@@ -83,14 +67,7 @@ export default function SignupPage() {
         <CardDescription>Free forever. No credit card required.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <Button variant="outline" className="w-full" onClick={handleGitHub} disabled={oauthLoading}>
-          {oauthLoading ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <GithubIcon className="mr-2 h-4 w-4" />
-          )}
-          Continue with GitHub
-        </Button>
+        <OAuthButtons disabled={loading} />
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">

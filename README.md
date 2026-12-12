@@ -33,7 +33,7 @@ A free, open-source platform where developers keep a personal library of reusabl
 
 - Node.js ≥ 22
 - A free [Supabase](https://supabase.com) project
-- (Optional) GitHub OAuth app for social login
+- (Optional) GitHub OAuth app and/or Google OAuth client for social login
 
 ### 1. Clone and install
 
@@ -79,11 +79,27 @@ Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
 supabase db push
 ```
 
-### 5. Enable GitHub OAuth (optional)
+### 5. Enable social login (optional)
+
+The app supports **Google** and **GitHub** OAuth. Both providers redirect through Supabase, so the callback URL is always:
+
+```
+https://<project-ref>.supabase.co/auth/v1/callback
+```
+
+**Google**
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**.
+2. Add the authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. In Supabase: **Authentication → Providers → Google** → enable, then paste the Client ID and Client Secret.
+
+**GitHub**
 
 1. Create a GitHub OAuth app at **GitHub → Settings → Developer Settings → OAuth Apps**.
-2. Set callback URL: `https://your-project.supabase.co/auth/v1/callback`.
+2. Set the callback URL to `https://<project-ref>.supabase.co/auth/v1/callback`.
 3. In Supabase: **Authentication → Providers → GitHub** → enable and add Client ID + Secret.
+
+Also set **Authentication → URL Configuration → Site URL** to your deployed URL and add `https://your-domain/**` (plus `http://localhost:3000/**` for local development) to the allowed redirect URLs.
 
 ### 6. Run the dev server
 

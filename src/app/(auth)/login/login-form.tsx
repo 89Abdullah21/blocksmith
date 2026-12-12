@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
-import { GithubIcon } from "@/components/shared/github-icon";
+import { OAuthButtons } from "@/components/auth/oauth-buttons";
 
 const schema = z.object({
   email: z.string().email("Please enter a valid email"),
@@ -27,7 +27,6 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo") ?? "/dashboard";
   const [loading, setLoading] = React.useState(false);
-  const [oauthLoading, setOauthLoading] = React.useState(false);
 
   const {
     register,
@@ -72,21 +71,6 @@ export function LoginForm() {
     setLoading(false);
   }
 
-  async function handleGitHub() {
-    setOauthLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "github",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?redirectTo=${redirectTo}`,
-      },
-    });
-    if (error) {
-      toast.error(error.message);
-      setOauthLoading(false);
-    }
-  }
-
   return (
     <Card>
       <CardHeader className="space-y-1">
@@ -94,15 +78,7 @@ export function LoginForm() {
         <CardDescription>Choose your preferred sign-in method</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* GitHub OAuth */}
-        <Button variant="outline" className="w-full" onClick={handleGitHub} disabled={oauthLoading}>
-          {oauthLoading ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <GithubIcon className="mr-2 h-4 w-4" />
-          )}
-          Continue with GitHub
-        </Button>
+        <OAuthButtons redirectTo={redirectTo} disabled={loading} />
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
