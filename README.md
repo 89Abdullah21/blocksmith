@@ -340,15 +340,17 @@ If `supabaseConfigured` is `false`, the Supabase variables were not present duri
 
 ### Troubleshooting
 
-| Symptom                                                       | Fix                                                                                                |
-| :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------- |
-| Site-wide **Internal Server Error**                           | Add the Supabase variables, then **redeploy** (not just restart)                                   |
-| `Failed to fetch` or DNS error for `your-project.supabase.co` | `.env.local` still has placeholders — add the real URL/key and restart `npm run dev`               |
-| OAuth ends on a "provider is not enabled" page                | Enable Google/GitHub under **Authentication → Providers** and add the OAuth credentials            |
-| Signup succeeds but you cannot sign in                        | Confirm your email (check spam), or disable **Authentication → Providers → Email → Confirm email** |
-| `permission denied for table …` (`42501`)                     | Run [`005_grants.sql`](supabase/migrations/005_grants.sql) in the SQL Editor                       |
-| `redirect_uri_mismatch` on sign-in                            | Add the Supabase callback URL to the provider and the site URL to Supabase's allowed redirects     |
-| Queries return empty data                                     | Check RLS policies and confirm the user is authenticated                                           |
+| Symptom                                                       | Fix                                                                                                             |
+| :------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
+| Site-wide **Internal Server Error**                           | Add the Supabase variables, then **redeploy** (not just restart)                                                |
+| `Failed to fetch` or DNS error for `your-project.supabase.co` | `.env.local` still has placeholders — add the real URL/key and restart `npm run dev`                            |
+| Confirmation email opens `localhost:3000`                     | Set **URL Configuration → Site URL** to your deployed URL and add `https://your-domain/**` to the redirect URLs |
+| Email confirmation says the link is invalid or expired        | Links are single-use and expire — resend the email; on shared mail hosts a link scanner can consume it first    |
+| OAuth ends on a "provider is not enabled" page                | Enable Google/GitHub under **Authentication → Providers** and add the OAuth credentials                         |
+| Signup succeeds but you cannot sign in                        | Confirm your email (check spam), or disable **Authentication → Providers → Email → Confirm email**              |
+| `permission denied for table …` (`42501`)                     | Run [`005_grants.sql`](supabase/migrations/005_grants.sql) in the SQL Editor                                    |
+| `redirect_uri_mismatch` on sign-in                            | Add the Supabase callback URL to the provider and the site URL to Supabase's allowed redirects                  |
+| Queries return empty data                                     | Check RLS policies and confirm the user is authenticated                                                        |
 
 ---
 

@@ -27,7 +27,22 @@ export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo") ?? "/dashboard";
+  const errorParam = searchParams.get("error");
   const [loading, setLoading] = React.useState(false);
+  const errorToasted = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!errorParam || errorToasted.current) return;
+    errorToasted.current = true;
+
+    if (errorParam === "link_expired") {
+      toast.error(
+        "That confirmation link has expired or was already used. Sign up again (or request a new email) and use the newest link.",
+      );
+    } else {
+      toast.error("We couldn't complete that sign-in. Please try again.");
+    }
+  }, [errorParam]);
 
   const {
     register,
