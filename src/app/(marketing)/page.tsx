@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ScrollPath } from "@/components/marketing/scroll-path";
 
 export const metadata = {
   title: "Build websites from reusable blocks",
@@ -83,10 +84,10 @@ function PanelTopIcon({ className }: { className?: string }) {
 
 export default function HomePage() {
   return (
-    <>
+    <ScrollPath>
       {/* Hero */}
       <section className="relative overflow-hidden pt-20 pb-12 sm:pt-28">
-        <div className="mx-auto max-w-6xl px-6 text-center">
+        <div data-path-side="right" className="mx-auto max-w-6xl px-6 text-center">
           <div className="glass-subtle text-muted-foreground mx-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium">
             <span className="bg-primary/10 text-primary flex h-5 w-5 items-center justify-center rounded-full">
               <Zap className="h-3 w-3" />
@@ -136,7 +137,7 @@ export default function HomePage() {
 
       {/* Builder preview */}
       <section id="builder" className="relative py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-6">
+        <div data-path-side="left" className="mx-auto max-w-6xl px-6">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
               See it in action
@@ -295,7 +296,7 @@ export default function HomePage() {
 
       {/* Features */}
       <section id="features" className="py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-6">
+        <div data-path-side="right" className="mx-auto max-w-6xl px-6">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
               Three tools, one platform
@@ -323,7 +324,7 @@ export default function HomePage() {
 
       {/* How it works */}
       <section id="how-it-works" className="py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-6">
+        <div data-path-side="left" className="mx-auto max-w-6xl px-6">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
               From upload to export in minutes
@@ -356,7 +357,7 @@ export default function HomePage() {
 
       {/* Stack */}
       <section className="py-12">
-        <div className="mx-auto max-w-6xl px-6 text-center">
+        <div data-path-side="right" className="mx-auto max-w-6xl px-6 text-center">
           <p className="text-muted-foreground text-xs font-semibold tracking-[0.18em] uppercase">
             Built with
           </p>
@@ -376,7 +377,10 @@ export default function HomePage() {
 
       {/* CTA */}
       <section className="px-6 py-16 sm:py-20">
-        <div className="glass-strong relative mx-auto max-w-4xl overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12">
+        <div
+          data-path-end
+          className="glass-strong relative mx-auto max-w-4xl overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12"
+        >
           <div className="pointer-events-none absolute -top-16 -left-16 h-56 w-56 rounded-full bg-indigo-300/30 blur-3xl dark:bg-indigo-500/15" />
           <div className="pointer-events-none absolute -right-10 -bottom-20 h-56 w-56 rounded-full bg-sky-300/30 blur-3xl dark:bg-sky-500/10" />
           <div className="relative">
@@ -409,6 +413,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-    </>
+    </ScrollPath>
   );
 }
