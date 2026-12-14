@@ -1,13 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { LIMITS } from "@/lib/constants";
-import type { ItemKind, BlockSlot, ItemVisibility } from "@/types/database";
+import { ALLOWED_EXTENSIONS, LIMITS } from "@/lib/constants";
+import { validateBlock } from "@/lib/blocks/validate";
+import type { ItemKind, BlockSlot, ItemVisibility, FileManifestEntry } from "@/types/database";
+
+const uploadedFileSchema = z.object({
+  path: z.string().min(1).max(255),
+  size: z.number().int().nonnegative(),
+  mime: z.string().min(1).max(120),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
 
 const createItemSchema = z.object({
+  itemId: z.string().uuid(),
   name: z.string().min(1).max(LIMITS.MAX_NAME_LENGTH),
   description: z.string().max(LIMITS.MAX_DESCRIPTION_LENGTH).optional(),
   kind: z.enum(["block", "snippet"]),
@@ -19,7 +27,20 @@ const createItemSchema = z.object({
   technologies: z.array(z.string()).optional(),
   visibility: z.enum(["private", "unlisted", "public"]).default("private"),
   changelog: z.string().min(1).max(LIMITS.MAX_CHANGELOG_LENGTH),
+  files: z.array(uploadedFileSchema).min(1).max(LIMITS.MAX_FILES_PER_VERSION),
 });
+
+function extensionOf(path: string): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".env.example")) return ".env.example";
+  const index = lower.lastIndexOf(".");
+  return index >= 0 ? lower.slice(index) : "";
+}
+
+function isSafeRelativePath(path: string): boolean {
+  if (!path || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return false;
+  return path.split("/").every((part) => part.length > 0 && part !== "." && part !== "..");
+}
 
 export type CreateItemState = {
   error?: string;
@@ -40,7 +61,15 @@ export async function createItemAction(
   const rawTags = formData.get("tags");
   const rawTechnologies = formData.get("technologies");
 
+  let files: unknown;
+  try {
+    files = JSON.parse((formData.get("files") as string) || "[]");
+  } catch {
+    return { fieldErrors: { files: ["The uploaded file list is invalid."] } };
+  }
+
   const parsed = createItemSchema.safeParse({
+    itemId: formData.get("itemId"),
     name: formData.get("name"),
     description: formData.get("description") || undefined,
     kind: formData.get("kind"),
@@ -50,37 +79,139 @@ export async function createItemAction(
     technologies: rawTechnologies ? JSON.parse(rawTechnologies as string) : [],
     visibility: formData.get("visibility") || "private",
     changelog: formData.get("changelog"),
+    files,
   });
 
   if (!parsed.success) {
     return { fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]> };
   }
 
+  const data = parsed.data;
+  const itemId = data.itemId;
+  const userId = user.id;
+  const storagePrefix = `${userId}/${itemId}/1`;
+
+  const fileErrors: string[] = [];
+  let totalSize = 0;
+  for (const file of data.files) {
+    if (!isSafeRelativePath(file.path)) {
+      fileErrors.push(`${file.path}: invalid path`);
+      continue;
+    }
+    if (!ALLOWED_EXTENSIONS.has(extensionOf(file.path))) {
+      fileErrors.push(`${file.path}: file type is not allowed`);
+      continue;
+    }
+    if (file.size > LIMITS.MAX_FILE_SIZE_BYTES) {
+      fileErrors.push(`${file.path}: exceeds the 2 MB limit`);
+      continue;
+    }
+    totalSize += file.size;
+  }
+  if (totalSize > LIMITS.MAX_VERSION_SIZE_BYTES) {
+    fileErrors.push("The combined upload exceeds the 15 MB version limit.");
+  }
+  if (fileErrors.length > 0) {
+    return { fieldErrors: { files: fileErrors } };
+  }
+
+  const manifest: FileManifestEntry[] = data.files.map((file) => ({
+    path: file.path,
+    size: file.size,
+    sha256: file.sha256,
+    mime: file.mime,
+  }));
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: item, error: itemError } = await (supabase as any)
-    .from("items")
+  const sb = supabase as any;
+
+  async function rollback() {
+    await sb.from("items").delete().eq("id", itemId).eq("owner_id", userId);
+    await supabase.storage
+      .from("item-files")
+      .remove(manifest.map((file) => `${storagePrefix}/${file.path}`));
+  }
+
+  const { error: itemError } = await sb.from("items").insert({
+    id: itemId,
+    owner_id: userId,
+    kind: data.kind as ItemKind,
+    slot: (data.slot as BlockSlot) ?? null,
+    name: data.name,
+    description: data.description ?? null,
+    category_id: data.categoryId ?? null,
+    tags: data.tags ?? [],
+    technologies: data.technologies ?? [],
+    visibility: data.visibility as ItemVisibility,
+  });
+
+  if (itemError) {
+    return { error: itemError.message };
+  }
+
+  const { data: version, error: versionError } = await sb
+    .from("item_versions")
     .insert({
-      owner_id: user.id,
-      kind: parsed.data.kind as ItemKind,
-      slot: (parsed.data.slot as BlockSlot) ?? null,
-      name: parsed.data.name,
-      description: parsed.data.description ?? null,
-      category_id: parsed.data.categoryId ?? null,
-      tags: parsed.data.tags ?? [],
-      technologies: parsed.data.technologies ?? [],
-      visibility: parsed.data.visibility as ItemVisibility,
+      item_id: itemId,
+      number: 1,
+      changelog: data.changelog,
+      storage_prefix: storagePrefix,
+      file_manifest: manifest,
+      created_by: user.id,
     })
     .select("id")
     .single();
 
-  if (itemError || !item) {
-    return { error: itemError?.message ?? "Failed to create item" };
+  if (versionError || !version) {
+    await rollback();
+    return { error: versionError?.message ?? "Failed to save the uploaded files" };
   }
 
-  const itemId = (item as { id: string }).id;
+  const versionId = (version as { id: string }).id;
+
+  const { error: updateError } = await sb
+    .from("items")
+    .update({ current_version_id: versionId })
+    .eq("id", itemId)
+    .eq("owner_id", user.id);
+
+  if (updateError) {
+    await rollback();
+    return { error: updateError.message };
+  }
+
+  // Mark builder-ready straight away when the upload includes valid block files.
+  const htmlEntry = manifest.find(
+    (file) => file.path === "block.html" || file.path === "index.html",
+  );
+  const jsonEntry = manifest.find((file) => file.path === "block.json");
+  if (htmlEntry && jsonEntry) {
+    const [htmlFile, jsonFile] = await Promise.all([
+      supabase.storage.from("item-files").download(`${storagePrefix}/${htmlEntry.path}`),
+      supabase.storage.from("item-files").download(`${storagePrefix}/${jsonEntry.path}`),
+    ]);
+    if (htmlFile.data && jsonFile.data) {
+      try {
+        const blockJson = JSON.parse(await jsonFile.data.text());
+        const result = validateBlock(await htmlFile.data.text(), blockJson);
+        if (result.valid) {
+          await sb
+            .from("items")
+            .update({ is_builder_ready: true })
+            .eq("id", itemId)
+            .eq("owner_id", user.id);
+        }
+      } catch {
+        // Ignore malformed block metadata; the item is still created.
+      }
+    }
+  }
+
   revalidatePath("/library");
   revalidatePath("/dashboard");
-  redirect(`/library/${itemId}`);
+  revalidatePath("/explore");
+
+  return { itemId };
 }
 
 export async function deleteItemAction(itemId: string): Promise<{ error?: string }> {

@@ -6,6 +6,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type { ItemVersion, FileManifestEntry } from "@/types/database";
 import { validateBlock } from "@/lib/blocks/validate";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { notifyItemOwner } from "@/lib/notifications";
 
 const publishSchema = z.object({
   itemId: z.string().uuid(),
@@ -45,7 +46,12 @@ export async function publishItemAction(
     .eq("owner_id", user.id)
     .is("deleted_at", null)
     .single();
-  const item = rawItem as { id: string; owner_id: string; kind: string; current_version_id: string | null } | null;
+  const item = rawItem as {
+    id: string;
+    owner_id: string;
+    kind: string;
+    current_version_id: string | null;
+  } | null;
   if (!item) return { error: "Item not found" };
   if (!item.current_version_id) return { error: "Item has no version — upload files first" };
 
@@ -77,7 +83,11 @@ export async function publishItemAction(
         ]);
         if (htmlFile.data && jsonFile.data) {
           let blockJson: unknown;
-          try { blockJson = JSON.parse(await jsonFile.data.text()); } catch { /* ignore */ }
+          try {
+            blockJson = JSON.parse(await jsonFile.data.text());
+          } catch {
+            /* ignore */
+          }
           if (blockJson) {
             const result = validateBlock(await htmlFile.data.text(), blockJson);
             if (!result.valid) {
@@ -120,7 +130,10 @@ export async function likeItemAction(
   if (isLiked) {
     await sb.from("likes").delete().eq("user_id", user.id).eq("item_id", itemId);
   } else {
-    await sb.from("likes").insert({ user_id: user.id, item_id: itemId });
+    const { error } = await sb.from("likes").insert({ user_id: user.id, item_id: itemId });
+    if (!error) {
+      await notifyItemOwner({ actorId: user.id, itemId, type: "like" });
+    }
   }
   revalidatePath(`/explore/${itemId}`);
   return {};
@@ -143,6 +156,7 @@ export async function saveItemAction(
     .upsert({ user_id: user.id, item_id: itemId, pinned_version_id: versionId });
 
   if (error) return { error: error.message };
+  await notifyItemOwner({ actorId: user.id, itemId, type: "save" });
   revalidatePath(`/explore/${itemId}`);
   revalidatePath("/library");
   return {};
@@ -164,8 +178,14 @@ export async function forkItemAction(
     .eq("id", itemId)
     .single();
   const original = rawItem as {
-    id: string; kind: string; slot: string | null; name: string; description: string | null;
-    tags: string[]; technologies: string[]; current_version_id: string | null;
+    id: string;
+    kind: string;
+    slot: string | null;
+    name: string;
+    description: string | null;
+    tags: string[];
+    technologies: string[];
+    current_version_id: string | null;
   } | null;
   if (!original) return { error: "Item not found" };
   if (!original.current_version_id) return { error: "Item has no version" };
@@ -176,7 +196,10 @@ export async function forkItemAction(
     .select("file_manifest, storage_prefix, block_json, number")
     .eq("id", original.current_version_id)
     .single();
-  const version = rawVersion as Pick<ItemVersion, "file_manifest" | "storage_prefix" | "block_json" | "number"> | null;
+  const version = rawVersion as Pick<
+    ItemVersion,
+    "file_manifest" | "storage_prefix" | "block_json" | "number"
+  > | null;
   if (!version) return { error: "Version not found" };
 
   const serviceSupabase = await createServiceClient();
@@ -210,9 +233,7 @@ export async function forkItemAction(
   for (const entry of version.file_manifest) {
     const srcPath = `${version.storage_prefix}/${entry.path}`;
     const destPath = `${newPrefix}/${entry.path}`;
-    const { data: fileData } = await serviceSupabase.storage
-      .from("item-files")
-      .download(srcPath);
+    const { data: fileData } = await serviceSupabase.storage.from("item-files").download(srcPath);
     if (fileData) {
       await serviceSupabase.storage
         .from("item-files")

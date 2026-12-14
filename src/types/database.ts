@@ -2,14 +2,7 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type ItemKind = "block" | "snippet";
 export type BlockSlot =
-  | "header"
-  | "hero"
-  | "features"
-  | "pricing"
-  | "testimonials"
-  | "cta"
-  | "footer"
-  | "other";
+  "header" | "hero" | "features" | "pricing" | "testimonials" | "cta" | "footer" | "other";
 export type ItemVisibility = "private" | "unlisted" | "public";
 export type ReportReason = "malicious_code" | "stolen_code" | "spam" | "inappropriate";
 export type ReportStatus = "open" | "actioned" | "dismissed";
@@ -81,6 +74,12 @@ export interface Database {
         Row: RecentView;
         Insert: RecentViewInsert;
         Update: RecentViewUpdate;
+        Relationships: [];
+      };
+      notifications: {
+        Row: Notification;
+        Insert: NotificationInsert;
+        Update: NotificationUpdate;
         Relationships: [];
       };
     };
@@ -334,6 +333,29 @@ export interface RecentViewUpdate {
   viewed_at?: string;
 }
 
+export type NotificationType = "like" | "save";
+
+export interface Notification {
+  id: string;
+  user_id: string;
+  actor_id: string;
+  type: NotificationType;
+  item_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+export interface NotificationInsert {
+  id?: string;
+  user_id: string;
+  actor_id: string;
+  type: NotificationType;
+  item_id?: string | null;
+  read_at?: string | null;
+}
+export interface NotificationUpdate {
+  read_at?: string | null;
+}
+
 export interface FileManifestEntry {
   path: string;
   size: number;
@@ -375,11 +397,7 @@ export interface BlockListField extends BlockFieldBase {
 }
 
 export type BlockField =
-  | BlockTextField
-  | BlockImageField
-  | BlockBooleanField
-  | BlockSelectField
-  | BlockListField;
+  BlockTextField | BlockImageField | BlockBooleanField | BlockSelectField | BlockListField;
 
 export interface BlockJson {
   standard: string;

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Sidebar } from "@/components/layout/sidebar";
-import { Topbar } from "@/components/layout/topbar";
+import { AppShell } from "@/components/layout/app-shell";
 import { CommandPalette } from "@/components/shared/command-palette";
 import { Atmosphere } from "@/components/shared/atmosphere";
 import { getSupabaseConfigIssue } from "@/lib/env";
@@ -60,21 +59,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     "username" | "display_name" | "avatar_url"
   > | null;
 
+  const { count: unreadCount } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .is("read_at", null);
+
   return (
-    <div className="relative flex h-screen overflow-hidden">
+    <div className="bg-background relative h-dvh w-full overflow-hidden">
       <Atmosphere variant="app" />
-      <Sidebar />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar
-          user={{
-            email: user.email,
-            username: profile?.username ?? null,
-            displayName: profile?.display_name ?? null,
-            avatarUrl: profile?.avatar_url ?? null,
-          }}
-        />
-        <main className="flex-1 scrollbar-thin overflow-y-auto p-4 sm:p-6">{children}</main>
-      </div>
+      <AppShell
+        user={{
+          email: user.email,
+          username: profile?.username ?? null,
+          displayName: profile?.display_name ?? null,
+          avatarUrl: profile?.avatar_url ?? null,
+        }}
+        unreadCount={unreadCount ?? 0}
+      >
+        {children}
+      </AppShell>
       <CommandPalette />
     </div>
   );

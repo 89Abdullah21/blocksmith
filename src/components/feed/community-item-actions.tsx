@@ -11,7 +11,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { likeItemAction, saveItemAction, forkItemAction, reportItemAction } from "@/app/actions/community";
+import {
+  likeItemAction,
+  saveItemAction,
+  forkItemAction,
+  reportItemAction,
+} from "@/app/actions/community";
 import { toast } from "sonner";
 
 interface CommunityItemActionsProps {
@@ -43,24 +48,36 @@ export function CommunityItemActions({
     setLikePending(true);
     const result = await likeItemAction(itemId, liked);
     setLikePending(false);
-    if (result.error) { toast.error(result.error); return; }
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
     setLiked(!liked);
-    setLikeCount((c) => liked ? c - 1 : c + 1);
+    setLikeCount((c) => (liked ? c - 1 : c + 1));
   }
 
   async function handleSave() {
-    if (!versionId) { toast.error("No version to save"); return; }
+    if (!versionId) {
+      toast.error("No version to save");
+      return;
+    }
     setSavePending(true);
     const result = await saveItemAction(itemId, versionId);
     setSavePending(false);
-    if (result.error) { toast.error(result.error); return; }
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
     setSaved(true);
     toast.success("Saved to your library!");
   }
 
   async function handleFork() {
     const result = await forkItemAction(itemId);
-    if (result.error) { toast.error(result.error); return; }
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
     toast.success("Forked to your library!");
     router.push(`/library/${result.newItemId}`);
   }
@@ -75,13 +92,14 @@ export function CommunityItemActions({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex w-full items-center gap-2 lg:w-auto">
       <Button
         variant="ghost"
         size="sm"
         className="gap-1.5"
         disabled={likePending}
         onClick={handleLike}
+        aria-pressed={liked}
       >
         <Heart className={liked ? "h-4 w-4 fill-current text-red-500" : "h-4 w-4"} />
         {likeCount}
@@ -92,7 +110,7 @@ export function CommunityItemActions({
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5"
+            className="flex-1 justify-center gap-1.5 lg:flex-none"
             disabled={saved || savePending}
             onClick={handleSave}
           >

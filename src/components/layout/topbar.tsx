@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Moon, Sun, Search, LogOut, User, Settings } from "lucide-react";
+import { Moon, Sun, Search, LogOut, User, Settings, Menu, Bell } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -25,9 +25,11 @@ interface TopbarProps {
     displayName?: string | null;
     avatarUrl?: string | null;
   };
+  unreadCount?: number;
+  onMenuClick?: () => void;
 }
 
-export function Topbar({ user }: TopbarProps) {
+export function Topbar({ user, unreadCount = 0, onMenuClick }: TopbarProps) {
   const { theme, setTheme } = useTheme();
   const router = useRouter();
 
@@ -52,23 +54,50 @@ export function Topbar({ user }: TopbarProps) {
     : (user.email?.[0] ?? "U").toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-white/55 bg-white/35 px-4 backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/40">
-      {/* Search trigger */}
-      <button
-        className="glass-subtle text-muted-foreground hover:text-foreground flex h-9 items-center gap-2 rounded-xl px-3 text-sm transition-colors hover:bg-white/70 md:min-w-[260px] dark:hover:bg-white/10"
-        onClick={() => {
-          document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
-        }}
-      >
-        <Search className="h-3.5 w-3.5" />
-        <span className="hidden md:inline">Search blocks, sites, people…</span>
-        <span className="md:hidden">Search</span>
-        <kbd className="ml-auto hidden items-center gap-0.5 rounded-md border border-white/70 bg-white/60 px-1.5 py-0.5 text-[10px] font-medium md:inline-flex dark:border-white/10 dark:bg-white/5">
-          ⌘K
-        </kbd>
-      </button>
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-white/55 bg-white/35 px-3 backdrop-blur-2xl sm:gap-3 sm:px-4 dark:border-white/10 dark:bg-slate-950/40">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {/* Mobile navigation trigger */}
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onMenuClick}
+          className="shrink-0 rounded-xl md:hidden"
+          aria-label="Open navigation"
+        >
+          <Menu className="h-5 w-5" />
+        </Button>
 
-      <div className="flex items-center gap-1.5">
+        {/* Search trigger */}
+        <button
+          className="glass-subtle text-muted-foreground hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-xl px-0 text-sm transition-colors hover:bg-white/70 md:w-auto md:min-w-[260px] md:justify-start md:px-3 dark:hover:bg-white/10"
+          onClick={() => {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
+          }}
+          aria-label="Open quick search"
+        >
+          <Search className="h-4 w-4 shrink-0" />
+          <span className="hidden truncate md:inline">Search blocks, sites, people…</span>
+          <kbd className="ml-auto hidden items-center gap-0.5 rounded-md border border-white/70 bg-white/60 px-1.5 py-0.5 text-[10px] font-medium md:inline-flex dark:border-white/10 dark:bg-white/5">
+            ⌘K
+          </kbd>
+        </button>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+        <Button asChild variant="ghost" size="icon" className="relative rounded-xl">
+          <Link
+            href="/notifications"
+            aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+          >
+            <Bell className="h-4 w-4" />
+            {unreadCount > 0 && (
+              <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] leading-none font-semibold">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </Link>
+        </Button>
+
         {/* Theme toggle */}
         <Button
           variant="ghost"
@@ -81,7 +110,10 @@ export function Topbar({ user }: TopbarProps) {
           <Moon className="absolute h-4 w-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
         </Button>
 
-        <span className="mx-0.5 h-6 w-px bg-white/70 dark:bg-white/10" aria-hidden />
+        <span
+          className="mx-0.5 hidden h-6 w-px bg-white/70 sm:block dark:bg-white/10"
+          aria-hidden
+        />
 
         {/* User menu */}
         <DropdownMenu>
@@ -108,7 +140,7 @@ export function Topbar({ user }: TopbarProps) {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href={`/u/${user.username}`}>
+              <Link href={user.username ? `/u/${user.username}` : "/settings"}>
                 <User className="mr-2 h-4 w-4" />
                 Profile
               </Link>

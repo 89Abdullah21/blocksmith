@@ -10,6 +10,7 @@ import {
   Settings,
   Plus,
   Search,
+  Bell,
 } from "lucide-react";
 import {
   CommandDialog,
@@ -60,6 +61,10 @@ export function CommandPalette() {
           <CommandItem onSelect={() => runCommand(() => router.push("/explore"))}>
             <Globe />
             Explore
+          </CommandItem>
+          <CommandItem onSelect={() => runCommand(() => router.push("/notifications"))}>
+            <Bell />
+            Notifications
           </CommandItem>
           <CommandItem onSelect={() => runCommand(() => router.push("/sites"))}>
             <Monitor />

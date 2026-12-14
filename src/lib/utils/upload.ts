@@ -6,6 +6,18 @@ export interface FileEntry {
   content: Uint8Array;
   mime: string;
   size: number;
+  sha256: string;
+}
+
+async function sha256Hex(content: Uint8Array): Promise<string> {
+  const source = content.buffer.slice(
+    content.byteOffset,
+    content.byteOffset + content.byteLength,
+  ) as ArrayBuffer;
+  const digest = await crypto.subtle.digest("SHA-256", source);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 export interface UploadError {
@@ -87,6 +99,7 @@ export async function processFileList(fileList: FileList): Promise<ProcessedFile
       content: new Uint8Array(buffer),
       mime: mimeFromExtension(ext),
       size: file.size,
+      sha256: await sha256Hex(new Uint8Array(buffer)),
     });
   }
 
@@ -148,6 +161,7 @@ export async function processZipFile(file: File): Promise<ProcessedFiles> {
       content,
       mime: mimeFromExtension(ext),
       size: content.byteLength,
+      sha256: await sha256Hex(content),
     });
   }
 

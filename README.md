@@ -171,7 +171,8 @@ In the Supabase dashboard, open **SQL Editor** and run each file in order:
 3. [`003_storage.sql`](supabase/migrations/003_storage.sql)
 4. [`004_rate_limits.sql`](supabase/migrations/004_rate_limits.sql)
 5. [`005_grants.sql`](supabase/migrations/005_grants.sql)
-6. [`seed.sql`](supabase/seed.sql) — default categories
+6. [`006_notifications.sql`](supabase/migrations/006_notifications.sql)
+7. [`seed.sql`](supabase/seed.sql) — default categories
 
 Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
 
@@ -258,7 +259,7 @@ src/
 └─ types/               TypeScript types mirroring the database schema
 
 supabase/
-├─ migrations/          Schema, RLS, storage, rate limits, grants
+├─ migrations/          Schema, RLS, storage, rate limits, grants, notifications
 └─ seed.sql             Default categories
 
 docs/
@@ -349,6 +350,7 @@ If `supabaseConfigured` is `false`, the Supabase variables were not present duri
 | OAuth ends on a "provider is not enabled" page                | Enable Google/GitHub under **Authentication → Providers** and add the OAuth credentials                         |
 | Signup succeeds but you cannot sign in                        | Confirm your email (check spam), or disable **Authentication → Providers → Email → Confirm email**              |
 | `permission denied for table …` (`42501`)                     | Run [`005_grants.sql`](supabase/migrations/005_grants.sql) in the SQL Editor                                    |
+| Notifications page asks for a database step                  | Run [`006_notifications.sql`](supabase/migrations/006_notifications.sql) in the SQL Editor                       |
 | `redirect_uri_mismatch` on sign-in                            | Add the Supabase callback URL to the provider and the site URL to Supabase's allowed redirects                  |
 | Queries return empty data                                     | Check RLS policies and confirm the user is authenticated                                                        |
 

@@ -14,11 +14,7 @@ async function getDashboardStats(userId: string) {
   const supabase = await createClient();
 
   const [itemsRes, sitesRes] = await Promise.all([
-    supabase
-      .from("items")
-      .select("kind")
-      .eq("owner_id", userId)
-      .is("deleted_at", null),
+    supabase.from("items").select("kind").eq("owner_id", userId).is("deleted_at", null),
     supabase
       .from("sites")
       .select("id", { count: "exact" })
@@ -72,12 +68,12 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground">Welcome back! Here&apos;s an overview.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button asChild>
             <Link href="/library/new">
               <Plus className="mr-2 h-4 w-4" />
@@ -99,10 +95,10 @@ export default async function DashboardPage() {
           <Link key={stat.label} href={stat.href}>
             <Card className="transition-shadow hover:shadow-md">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
+                <CardTitle className="text-muted-foreground text-sm font-medium">
                   {stat.label}
                 </CardTitle>
-                <stat.icon className="h-4 w-4 text-muted-foreground" />
+                <stat.icon className="text-muted-foreground h-4 w-4" />
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{stat.value}</div>
@@ -124,8 +120,8 @@ export default async function DashboardPage() {
         {recentItems.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
-              <Library className="mb-4 h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm text-muted-foreground">No items yet.</p>
+              <Library className="text-muted-foreground/50 mb-4 h-10 w-10" />
+              <p className="text-muted-foreground text-sm">No items yet.</p>
               <Button asChild className="mt-4" size="sm">
                 <Link href="/library/new">
                   <Plus className="mr-2 h-4 w-4" />
@@ -138,24 +134,24 @@ export default async function DashboardPage() {
           <div className="space-y-2">
             {recentItems.map((item) => (
               <Link key={item.id} href={`/library/${item.id}`}>
-                <div className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-accent/50">
+                <div className="bg-card hover:bg-accent/50 flex items-center justify-between rounded-lg border px-4 py-3 transition-colors">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10">
+                    <div className="bg-primary/10 flex h-8 w-8 items-center justify-center rounded-md">
                       {item.kind === "block" ? (
-                        <Boxes className="h-4 w-4 text-primary" />
+                        <Boxes className="text-primary h-4 w-4" />
                       ) : (
-                        <Library className="h-4 w-4 text-primary" />
+                        <Library className="text-primary h-4 w-4" />
                       )}
                     </div>
                     <div>
                       <p className="text-sm font-medium">{item.name}</p>
-                      <p className="text-xs text-muted-foreground capitalize">
+                      <p className="text-muted-foreground text-xs capitalize">
                         {item.kind}
                         {item.slot ? ` · ${item.slot}` : ""}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-muted-foreground text-xs">
                     {new Date(item.updated_at).toLocaleDateString()}
                   </span>
                 </div>
@@ -193,12 +189,12 @@ export default async function DashboardPage() {
             <Link key={link.href} href={link.href}>
               <Card className="transition-shadow hover:shadow-md">
                 <CardContent className="flex items-center gap-4 p-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                    <link.icon className="h-5 w-5 text-primary" />
+                  <div className="bg-primary/10 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+                    <link.icon className="text-primary h-5 w-5" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold">{link.title}</p>
-                    <p className="text-xs text-muted-foreground">{link.desc}</p>
+                    <p className="text-muted-foreground text-xs">{link.desc}</p>
                   </div>
                 </CardContent>
               </Card>
