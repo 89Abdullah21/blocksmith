@@ -6,6 +6,7 @@ import { Download, Copy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { renderPage, resolveSiteSections } from "@/lib/sites/render-page";
+import type { SiteFragmentMap } from "@/lib/sites/render-page";
 import type { SiteTheme, SiteSection } from "@/types/database";
 import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
@@ -13,16 +14,23 @@ interface ExportDialogProps {
   siteName: string;
   theme: SiteTheme;
   sections: SiteSection[];
+  fragments?: SiteFragmentMap;
   onClose: () => void;
 }
 
-export function ExportDialog({ siteName, theme, sections, onClose }: ExportDialogProps) {
+export function ExportDialog({
+  siteName,
+  theme,
+  sections,
+  fragments = {},
+  onClose,
+}: ExportDialogProps) {
   const [exporting, setExporting] = React.useState(false);
 
   const exportHtml = React.useMemo(() => {
-    const resolved = resolveSiteSections(sections);
+    const resolved = resolveSiteSections(sections, fragments);
     return renderPage(theme, resolved, { mode: "export" });
-  }, [theme, sections]);
+  }, [theme, sections, fragments]);
 
   async function handleExportZip() {
     setExporting(true);
@@ -62,36 +70,41 @@ export function ExportDialog({ siteName, theme, sections, onClose }: ExportDialo
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="relative mx-4 w-full max-w-md rounded-xl bg-card border shadow-xl p-6">
+      <div className="bg-card relative mx-4 w-full max-w-md rounded-xl border p-6 shadow-xl">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 text-muted-foreground hover:text-foreground"
+          className="text-muted-foreground hover:text-foreground absolute top-4 right-4"
         >
           <X className="h-4 w-4" />
         </button>
-        <h2 className="text-lg font-bold mb-1">Export site</h2>
-        <p className="text-sm text-muted-foreground mb-6">
+        <h2 className="mb-1 text-lg font-bold">Export site</h2>
+        <p className="text-muted-foreground mb-6 text-sm">
           Download a complete ZIP with HTML, theme data, and credits.
         </p>
 
-        <div className="rounded-lg bg-muted/40 p-4 text-xs space-y-1 mb-6 font-mono">
-          <p>📄 index.html <span className="text-muted-foreground">— full page (Tailwind CDN)</span></p>
-          <p>📄 site.json <span className="text-muted-foreground">— theme + section definitions</span></p>
-          <p>📄 CREDITS.md <span className="text-muted-foreground">— block attributions</span></p>
-          <p>📄 README.md <span className="text-muted-foreground">— deployment guide</span></p>
+        <div className="bg-muted/40 mb-6 space-y-1 rounded-lg p-4 font-mono text-xs">
+          <p>
+            📄 index.html <span className="text-muted-foreground">— full page (Tailwind CDN)</span>
+          </p>
+          <p>
+            📄 site.json{" "}
+            <span className="text-muted-foreground">— theme + section definitions</span>
+          </p>
+          <p>
+            📄 CREDITS.md <span className="text-muted-foreground">— block attributions</span>
+          </p>
+          <p>
+            📄 README.md <span className="text-muted-foreground">— deployment guide</span>
+          </p>
         </div>
 
-        <p className="text-xs text-muted-foreground mb-4">
+        <p className="text-muted-foreground mb-4 text-xs">
           Note: Tailwind is loaded from CDN in the exported file. A future version will compile
           Tailwind to a static CSS file. See <code>docs/ARCHITECTURE.md</code>.
         </p>
 
         <div className="flex gap-3">
-          <Button
-            className="flex-1 gap-2"
-            onClick={handleExportZip}
-            disabled={exporting}
-          >
+          <Button className="flex-1 gap-2" onClick={handleExportZip} disabled={exporting}>
             <Download className="h-4 w-4" />
             {exporting ? "Exporting…" : "Download ZIP"}
           </Button>
@@ -107,7 +120,10 @@ export function ExportDialog({ siteName, theme, sections, onClose }: ExportDialo
 
 function buildCredits(siteName: string, sections: SiteSection[]): string {
   const lines = [`# Credits for ${siteName}`, ""];
-  lines.push("This site was built with [Blocksmith](https://github.com/blocksmith-dev/blocksmith).", "");
+  lines.push(
+    "This site was built with [Blocksmith](https://github.com/blocksmith-dev/blocksmith).",
+    "",
+  );
   lines.push("## Blocks used", "");
 
   const seen = new Set<string>();
@@ -118,11 +134,16 @@ function buildCredits(siteName: string, sections: SiteSection[]): string {
       seen.add(slug);
       const block = STARTER_BLOCKS.find((b) => b.slug === slug);
       if (block) {
-        lines.push(`- **${block.blockJson.name}** (starter block, slot: ${block.blockJson.slot}) — MIT License`);
+        lines.push(
+          `- **${block.blockJson.name}** (starter block, slot: ${block.blockJson.slot}) — MIT License`,
+        );
       }
     }
   }
 
-  lines.push("", "All starter blocks are MIT licensed. See https://github.com/blocksmith-dev/blocksmith for details.");
+  lines.push(
+    "",
+    "All starter blocks are MIT licensed. See https://github.com/blocksmith-dev/blocksmith for details.",
+  );
   return lines.join("\n");
 }

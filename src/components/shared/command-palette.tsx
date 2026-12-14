@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Bell,
+  Sparkles,
 } from "lucide-react";
 import {
   CommandDialog,
@@ -81,9 +82,9 @@ export function CommandPalette() {
             <Plus />
             New Block / Snippet
           </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => router.push("/sites"))}>
-            <Plus />
-            New Site
+          <CommandItem onSelect={() => runCommand(() => router.push("/sites/new"))}>
+            <Sparkles />
+            Create your own site
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />

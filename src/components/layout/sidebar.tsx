@@ -20,6 +20,7 @@ import {
   Command,
   Bell,
   X,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ const navSections: NavSection[] = [
       { title: "Explore", href: "/explore", icon: Globe },
       { title: "Notifications", href: "/notifications", icon: Bell },
       { title: "My Sites", href: "/sites", icon: Monitor },
+      { title: "Create site", href: "/sites/new", icon: Sparkles },
       { title: "Favorites", href: "/library?filter=favorites", icon: Star },
     ],
   },
@@ -146,7 +148,9 @@ export function Sidebar({
                   </p>
                 )}
                 {section.items.map((item) => {
-                  const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== "/sites" && pathname.startsWith(item.href + "/"));
                   const isNotifications = item.href === "/notifications";
                   return (
                     <Tooltip key={item.href}>

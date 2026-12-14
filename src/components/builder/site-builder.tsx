@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { saveSiteAction, saveSiteVersionAction } from "@/app/actions/sites";
 import { renderPage, resolveSiteSections } from "@/lib/sites/render-page";
+import type { SiteFragmentMap } from "@/lib/sites/render-page";
 import { ExportDialog } from "@/components/builder/export-dialog";
 import { ContentForm } from "@/components/builder/content-form";
 import { BlockPicker } from "@/components/builder/block-picker";
@@ -53,6 +54,8 @@ interface SiteBuilderProps {
   initialName: string;
   initialTheme: SiteTheme;
   initialSections: SiteSection[];
+  initialFragments?: SiteFragmentMap;
+  sectionNames?: Record<string, string>;
 }
 
 export function SiteBuilder({
@@ -60,12 +63,15 @@ export function SiteBuilder({
   initialName,
   initialTheme,
   initialSections,
+  initialFragments = {},
+  sectionNames = {},
 }: SiteBuilderProps) {
   const router = useRouter();
   const [name, setName] = React.useState(initialName);
   const [editingName, setEditingName] = React.useState(false);
   const [theme, setTheme] = React.useState<SiteTheme>(initialTheme);
   const [sections, setSections] = React.useState<SiteSection[]>(initialSections);
+  const [fragments] = React.useState<SiteFragmentMap>(initialFragments);
   const [selectedSectionId, setSelectedSectionId] = React.useState<string | null>(
     sections[0]?.id ?? null,
   );
@@ -112,7 +118,10 @@ export function SiteBuilder({
       const idx = historyIndex - 1;
       setHistoryIndex(idx);
       const entry = history[idx];
-      if (entry) { setSections(entry.sections); setTheme(entry.theme); }
+      if (entry) {
+        setSections(entry.sections);
+        setTheme(entry.theme);
+      }
     }
   }
 
@@ -121,7 +130,10 @@ export function SiteBuilder({
       const idx = historyIndex + 1;
       setHistoryIndex(idx);
       const entry = history[idx];
-      if (entry) { setSections(entry.sections); setTheme(entry.theme); }
+      if (entry) {
+        setSections(entry.sections);
+        setTheme(entry.theme);
+      }
     }
   }
 
@@ -214,11 +226,11 @@ export function SiteBuilder({
     if (!starter) return;
     const existing = sections.find((s) => s.id === id);
     // Preserve content for matching field keys
-    const existingContent = existing?.content as Record<string, unknown> ?? {};
+    const existingContent = (existing?.content as Record<string, unknown>) ?? {};
     const newContent = Object.fromEntries(
       starter.blockJson.fields.map((f) => [
         f.key,
-        f.key in existingContent ? existingContent[f.key] : ("default" in f ? f.default : ""),
+        f.key in existingContent ? existingContent[f.key] : "default" in f ? f.default : "",
       ]),
     );
     updateSections(
@@ -237,20 +249,31 @@ export function SiteBuilder({
 
   // Build preview HTML
   const previewHtml = React.useMemo(() => {
-    const resolved = resolveSiteSections(sections);
+    const resolved = resolveSiteSections(sections, fragments);
     return renderPage(theme, resolved, { mode: "preview" });
-  }, [sections, theme]);
+  }, [sections, theme, fragments]);
 
   const selectedStarter = selectedSection?.versionId.startsWith("starter:")
     ? STARTER_BLOCKS.find((b) => b.slug === selectedSection.versionId.replace("starter:", ""))
     : null;
 
+  const selectedBlockJson = selectedSection
+    ? selectedSection.versionId.startsWith("starter:")
+      ? (selectedStarter?.blockJson ?? null)
+      : (fragments[selectedSection.versionId]?.blockJson ?? null)
+    : null;
+
   return (
-    <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
+    <div className="bg-background fixed inset-0 z-40 flex flex-col overflow-hidden">
       {/* Top bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b bg-card px-3 gap-2">
+      <div className="bg-card flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => router.push("/sites")} className="text-xs">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => router.push("/sites")}
+            className="text-xs"
+          >
             ← Sites
           </Button>
           <Separator orientation="vertical" className="h-5" />
@@ -266,24 +289,36 @@ export function SiteBuilder({
           ) : (
             <button
               onClick={() => setEditingName(true)}
-              className="text-sm font-medium hover:text-primary transition-colors truncate max-w-48"
+              className="hover:text-primary max-w-48 truncate text-sm font-medium transition-colors"
             >
               {name}
             </button>
           )}
-          <span className="text-xs text-muted-foreground">
+          <span className="text-muted-foreground text-xs">
             {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved" : "Unsaved"}
           </span>
         </div>
 
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={undo} disabled={historyIndex === 0}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={undo}
+            disabled={historyIndex === 0}
+          >
             <Undo2 className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={redo} disabled={historyIndex >= history.length - 1}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={redo}
+            disabled={historyIndex >= history.length - 1}
+          >
             <Redo2 className="h-4 w-4" />
           </Button>
-          <Separator orientation="vertical" className="h-5 mx-1" />
+          <Separator orientation="vertical" className="mx-1 h-5" />
           {(["desktop", "tablet", "mobile"] as DeviceMode[]).map((d) => {
             const Icon = d === "desktop" ? Monitor : d === "tablet" ? Tablet : Smartphone;
             return (
@@ -298,12 +333,22 @@ export function SiteBuilder({
               </Button>
             );
           })}
-          <Separator orientation="vertical" className="h-5 mx-1" />
-          <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={handleSaveVersion}>
+          <Separator orientation="vertical" className="mx-1 h-5" />
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={handleSaveVersion}
+          >
             <Save className="h-3.5 w-3.5" />
             Save version
           </Button>
-          <Button variant="default" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setShowExport(true)}>
+          <Button
+            variant="default"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={() => setShowExport(true)}
+          >
             <Download className="h-3.5 w-3.5" />
             Export
           </Button>
@@ -313,55 +358,75 @@ export function SiteBuilder({
       {/* Main area */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left panel */}
-        <div className="w-64 shrink-0 border-r flex flex-col overflow-hidden">
-          <Tabs value={leftTab} onValueChange={setLeftTab} className="flex flex-col flex-1 overflow-hidden">
-            <TabsList className="w-full rounded-none border-b h-9 shrink-0">
-              <TabsTrigger value="sections" className="flex-1 text-xs gap-1">
+        <div className="flex w-64 shrink-0 flex-col overflow-hidden border-r">
+          <Tabs
+            value={leftTab}
+            onValueChange={setLeftTab}
+            className="flex flex-1 flex-col overflow-hidden"
+          >
+            <TabsList className="h-9 w-full shrink-0 rounded-none border-b">
+              <TabsTrigger value="sections" className="flex-1 gap-1 text-xs">
                 <Layers className="h-3.5 w-3.5" /> Sections
               </TabsTrigger>
-              <TabsTrigger value="theme" className="flex-1 text-xs gap-1">
+              <TabsTrigger value="theme" className="flex-1 gap-1 text-xs">
                 <Paintbrush className="h-3.5 w-3.5" /> Theme
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="sections" className="flex-1 overflow-y-auto m-0 p-0">
+            <TabsContent value="sections" className="m-0 flex-1 overflow-y-auto p-0">
               <div className="space-y-0.5 p-2">
                 {sections.map((section, idx) => (
                   <div
                     key={section.id}
                     className={cn(
-                      "flex items-center gap-1 rounded px-2 py-1.5 cursor-pointer transition-colors",
-                      selectedSectionId === section.id ? "bg-primary/10 text-primary" : "hover:bg-muted",
+                      "flex cursor-pointer items-center gap-1 rounded px-2 py-1.5 transition-colors",
+                      selectedSectionId === section.id
+                        ? "bg-primary/10 text-primary"
+                        : "hover:bg-muted",
                       section.hidden && "opacity-50",
                     )}
                     onClick={() => setSelectedSectionId(section.id)}
                   >
-                    <GripVertical className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                    <span className="flex-1 text-xs capitalize truncate">{section.slot}</span>
+                    <GripVertical className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
+                    <span className="flex-1 truncate text-xs capitalize">
+                      {sectionNames[section.itemId] ?? section.slot}
+                    </span>
                     <div className="flex gap-0.5">
                       <button
-                        onClick={(e) => { e.stopPropagation(); moveSection(section.id, -1); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveSection(section.id, -1);
+                        }}
                         disabled={idx === 0}
-                        className="p-0.5 hover:text-primary disabled:opacity-30"
+                        className="hover:text-primary p-0.5 disabled:opacity-30"
                       >
                         <ChevronRight className="h-3 w-3 -rotate-90" />
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); moveSection(section.id, 1); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveSection(section.id, 1);
+                        }}
                         disabled={idx === sections.length - 1}
-                        className="p-0.5 hover:text-primary disabled:opacity-30"
+                        className="hover:text-primary p-0.5 disabled:opacity-30"
                       >
                         <ChevronRight className="h-3 w-3 rotate-90" />
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); toggleHide(section.id); }}
-                        className="p-0.5 hover:text-primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleHide(section.id);
+                        }}
+                        className="hover:text-primary p-0.5"
                       >
                         <EyeOff className="h-3 w-3" />
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); deleteSection(section.id); }}
-                        className="p-0.5 hover:text-destructive"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteSection(section.id);
+                        }}
+                        className="hover:text-destructive p-0.5"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -369,21 +434,21 @@ export function SiteBuilder({
                   </div>
                 ))}
               </div>
-              <div className="p-2 border-t">
+              <div className="border-t p-2">
                 <AddSectionMenu onAdd={addSection} />
               </div>
             </TabsContent>
 
-            <TabsContent value="theme" className="flex-1 overflow-y-auto m-0">
+            <TabsContent value="theme" className="m-0 flex-1 overflow-y-auto">
               <ThemePanel theme={theme} onChange={updateTheme} />
             </TabsContent>
           </Tabs>
         </div>
 
         {/* Center — preview */}
-        <div className="flex-1 overflow-auto bg-muted/20 flex flex-col items-center py-4 px-2">
+        <div className="bg-muted/20 flex flex-1 flex-col items-center overflow-auto px-2 py-4">
           <div
-            className="relative bg-white shadow-lg overflow-hidden transition-all duration-200"
+            className="relative overflow-hidden bg-white shadow-lg transition-all duration-200"
             style={{ width: DEVICE_WIDTHS[device], maxWidth: "100%" }}
           >
             <iframe
@@ -399,43 +464,72 @@ export function SiteBuilder({
         </div>
 
         {/* Right panel */}
-        <div className="w-72 shrink-0 border-l flex flex-col overflow-hidden">
+        <div className="flex w-72 shrink-0 flex-col overflow-hidden border-l">
           {selectedSection ? (
-            <Tabs value={rightTab} onValueChange={setRightTab} className="flex flex-col flex-1 overflow-hidden">
-              <div className="border-b px-3 py-2 shrink-0">
-                <p className="text-xs font-medium capitalize text-muted-foreground">{selectedSection.slot}</p>
+            <Tabs
+              value={rightTab}
+              onValueChange={setRightTab}
+              className="flex flex-1 flex-col overflow-hidden"
+            >
+              <div className="shrink-0 border-b px-3 py-2">
+                <p className="text-muted-foreground text-xs font-medium capitalize">
+                  {sectionNames[selectedSection.itemId] ?? selectedSection.slot}
+                </p>
               </div>
-              <TabsList className="w-full rounded-none border-b h-9 shrink-0">
-                <TabsTrigger value="content" className="flex-1 text-xs">Content</TabsTrigger>
-                <TabsTrigger value="block" className="flex-1 text-xs">Block</TabsTrigger>
+              <TabsList className="h-9 w-full shrink-0 rounded-none border-b">
+                <TabsTrigger value="content" className="flex-1 text-xs">
+                  Content
+                </TabsTrigger>
+                <TabsTrigger value="block" className="flex-1 text-xs">
+                  Block
+                </TabsTrigger>
               </TabsList>
-              <TabsContent value="content" className="flex-1 overflow-y-auto m-0 p-3">
-                {selectedStarter ? (
+              <TabsContent value="content" className="m-0 flex-1 overflow-y-auto p-3">
+                {selectedBlockJson && selectedBlockJson.fields.length > 0 ? (
                   <ContentForm
-                    fields={selectedStarter.blockJson.fields}
+                    fields={selectedBlockJson.fields}
                     content={selectedSection.content as Record<string, unknown>}
                     onChange={(content) => updateContent(selectedSection.id, content)}
                   />
                 ) : (
-                  <p className="text-xs text-muted-foreground">No editable fields.</p>
+                  <p className="text-muted-foreground text-xs">
+                    {selectedSection.versionId.startsWith("starter:")
+                      ? "No editable fields."
+                      : "This template is rendered as-is. Use Theme to adjust the site colors and fonts."}
+                  </p>
                 )}
               </TabsContent>
-              <TabsContent value="block" className="flex-1 overflow-y-auto m-0 p-3">
-                <BlockPicker
-                  slot={selectedSection.slot}
-                  currentSlug={
-                    selectedSection.versionId.startsWith("starter:")
-                      ? selectedSection.versionId.replace("starter:", "")
-                      : null
-                  }
-                  onSelect={(slug) => swapBlock(selectedSection.id, slug)}
-                />
+              <TabsContent value="block" className="m-0 flex-1 overflow-y-auto p-3">
+                {selectedSection.versionId.startsWith("starter:") ? (
+                  <BlockPicker
+                    slot={selectedSection.slot}
+                    currentSlug={selectedSection.versionId.replace("starter:", "")}
+                    onSelect={(slug) => swapBlock(selectedSection.id, slug)}
+                  />
+                ) : (
+                  <div className="space-y-2 rounded-md border p-3">
+                    <p className="text-xs font-medium">Library template</p>
+                    <p className="text-muted-foreground text-[11px]">
+                      This section references a template from your library. Edit the original
+                      template to update it everywhere, or replace it from the composer.
+                    </p>
+                    <Button asChild variant="outline" size="sm" className="w-full text-xs">
+                      <a
+                        href={`/library/${selectedSection.itemId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open template
+                      </a>
+                    </Button>
+                  </div>
+                )}
               </TabsContent>
             </Tabs>
           ) : (
-            <div className="flex flex-col items-center justify-center flex-1 text-center p-6">
-              <Settings className="h-8 w-8 text-muted-foreground/40 mb-3" />
-              <p className="text-sm text-muted-foreground">Select a section to edit</p>
+            <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+              <Settings className="text-muted-foreground/40 mb-3 h-8 w-8" />
+              <p className="text-muted-foreground text-sm">Select a section to edit</p>
             </div>
           )}
         </div>
@@ -446,6 +540,7 @@ export function SiteBuilder({
           siteName={name}
           theme={theme}
           sections={sections}
+          fragments={fragments}
           onClose={() => setShowExport(false)}
         />
       )}
@@ -461,23 +556,30 @@ function AddSectionMenu({ onAdd }: { onAdd: (slot: string, starterSlug: string) 
 
   if (!open) {
     return (
-      <Button variant="outline" size="sm" className="w-full gap-1.5 text-xs" onClick={() => setOpen(true)}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full gap-1.5 text-xs"
+        onClick={() => setOpen(true)}
+      >
         <Plus className="h-3.5 w-3.5" /> Add section
       </Button>
     );
   }
 
   return (
-    <div className="rounded-md border bg-card p-3 space-y-2">
+    <div className="bg-card space-y-2 rounded-md border p-3">
       <div className="space-y-1">
         <Label className="text-xs">Slot</Label>
         <select
           value={slot}
           onChange={(e) => setSlot(e.target.value)}
-          className="w-full rounded border border-input bg-background px-2 py-1 text-xs"
+          className="border-input bg-background w-full rounded border px-2 py-1 text-xs"
         >
           {["header", "hero", "features", "pricing", "testimonials", "cta", "footer"].map((s) => (
-            <option key={s} value={s} className="capitalize">{s}</option>
+            <option key={s} value={s} className="capitalize">
+              {s}
+            </option>
           ))}
         </select>
       </div>
@@ -485,8 +587,11 @@ function AddSectionMenu({ onAdd }: { onAdd: (slot: string, starterSlug: string) 
         {compatibleBlocks.map((b) => (
           <button
             key={b.slug}
-            className="w-full rounded px-2 py-1 text-left text-xs hover:bg-muted"
-            onClick={() => { onAdd(slot, b.slug); setOpen(false); }}
+            className="hover:bg-muted w-full rounded px-2 py-1 text-left text-xs"
+            onClick={() => {
+              onAdd(slot, b.slug);
+              setOpen(false);
+            }}
           >
             {b.blockJson.name}
           </button>

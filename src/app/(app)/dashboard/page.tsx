@@ -81,9 +81,9 @@ export default async function DashboardPage() {
             </Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href="/sites">
+            <Link href="/sites/new">
               <Monitor className="mr-2 h-4 w-4" />
-              New Site
+              Create site
             </Link>
           </Button>
         </div>

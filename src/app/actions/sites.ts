@@ -1,94 +1,84 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_THEME } from "@/lib/constants";
 import type { SiteTheme, SiteSection } from "@/types/database";
-import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
-const STARTING_LAYOUTS: Record<string, Array<{ slot: string; starterSlug: string }>> = {
-  blank: [],
-  landing: [
-    { slot: "header", starterSlug: "header-glass" },
-    { slot: "hero", starterSlug: "hero-centered" },
-    { slot: "features", starterSlug: "features-grid" },
-    { slot: "pricing", starterSlug: "pricing-cards" },
-    { slot: "testimonials", starterSlug: "testimonials-grid" },
-    { slot: "cta", starterSlug: "cta-simple" },
-    { slot: "footer", starterSlug: "footer-simple" },
-  ],
-  saas: [
-    { slot: "header", starterSlug: "header-glass" },
-    { slot: "hero", starterSlug: "hero-announcement" },
-    { slot: "features", starterSlug: "features-alternating" },
-    { slot: "features", starterSlug: "features-stats" },
-    { slot: "pricing", starterSlug: "pricing-toggle" },
-    { slot: "cta", starterSlug: "cta-banner" },
-    { slot: "footer", starterSlug: "footer-multi-col" },
-  ],
-  portfolio: [
-    { slot: "header", starterSlug: "header-minimal" },
-    { slot: "hero", starterSlug: "hero-split" },
-    { slot: "features", starterSlug: "features-icon-list" },
-    { slot: "cta", starterSlug: "cta-newsletter" },
-    { slot: "footer", starterSlug: "footer-simple" },
-  ],
-  agency: [
-    { slot: "header", starterSlug: "header-glass" },
-    { slot: "hero", starterSlug: "hero-dark" },
-    { slot: "features", starterSlug: "features-logo-cloud" },
-    { slot: "features", starterSlug: "features-grid" },
-    { slot: "testimonials", starterSlug: "testimonials-marquee" },
-    { slot: "cta", starterSlug: "cta-simple" },
-    { slot: "footer", starterSlug: "footer-multi-col" },
-  ],
-};
-
-function buildStartingSections(layout: string): SiteSection[] {
-  const slots = STARTING_LAYOUTS[layout] ?? [];
-  return slots.map((s, idx) => {
-    const block = STARTER_BLOCKS.find((b) => b.slug === s.starterSlug);
-    return {
-      id: `section-${idx}`,
-      slot: s.slot as SiteSection["slot"],
-      itemId: `starter:${s.starterSlug}`,
-      versionId: `starter:${s.starterSlug}`,
-      hidden: false,
-      content: block
-        ? Object.fromEntries(
-            block.blockJson.fields.map((f) => [f.key, "default" in f ? f.default : ""]),
-          )
-        : {},
-    };
-  });
-}
-
-const createSiteSchema = z.object({
-  name: z.string().min(1).max(120),
-  layout: z.enum(["blank", "landing", "saas", "portfolio", "agency"]),
+const templateSectionSchema = z.object({
+  itemId: z.string().uuid(),
+  versionId: z.string().uuid(),
 });
 
-export type CreateSiteState = { error?: string; siteId?: string };
+const createFromTemplatesSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  sections: z.array(templateSectionSchema).min(1, "Add at least one template").max(60),
+});
 
-export async function createSiteAction(
-  _prev: CreateSiteState,
-  formData: FormData,
-): Promise<CreateSiteState> {
+export type CreateSiteFromTemplatesState = { error?: string; siteId?: string };
+
+/**
+ * Create a site from an ordered list of library/community templates.
+ *
+ * Only the item and version IDs are trusted from the client. Slot names and
+ * versions are re-read from the database so a crafted payload cannot reference
+ * a template the caller is not allowed to use.
+ */
+export async function createSiteFromTemplatesAction(
+  input: unknown,
+): Promise<CreateSiteFromTemplatesState> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
-  const parsed = createSiteSchema.safeParse({
-    name: formData.get("name"),
-    layout: formData.get("layout"),
-  });
-  if (!parsed.success) return { error: "Invalid input" };
+  const parsed = createFromTemplatesSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid site data" };
+  }
 
-  const sections = buildStartingSections(parsed.data.layout);
+  const uniqueIds = [...new Set(parsed.data.sections.map((section) => section.itemId))];
+  const { data: rawItems, error: itemsError } = await supabase
+    .from("items")
+    .select("id, owner_id, visibility, slot, current_version_id")
+    .in("id", uniqueIds)
+    .is("deleted_at", null);
+
+  if (itemsError) return { error: itemsError.message };
+
+  const items = (rawItems ?? []) as Array<{
+    id: string;
+    owner_id: string;
+    visibility: "private" | "unlisted" | "public";
+    slot: SiteSection["slot"] | null;
+    current_version_id: string | null;
+  }>;
+  const byId = new Map(items.map((item) => [item.id, item]));
+
+  const sections: SiteSection[] = [];
+  for (const [index, requested] of parsed.data.sections.entries()) {
+    const item = byId.get(requested.itemId);
+    if (!item || !item.current_version_id) {
+      return { error: "One of the selected templates is no longer available." };
+    }
+
+    const canUse =
+      item.owner_id === user.id || item.visibility === "public" || item.visibility === "unlisted";
+    if (!canUse) {
+      return { error: "You do not have access to one of the selected templates." };
+    }
+
+    sections.push({
+      id: `section-${index}`,
+      slot: item.slot ?? "other",
+      itemId: item.id,
+      versionId: item.current_version_id,
+      hidden: false,
+      content: {},
+    });
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: site, error } = await (supabase as any)
@@ -105,7 +95,7 @@ export async function createSiteAction(
   if (error || !site) return { error: error?.message ?? "Failed to create site" };
 
   revalidatePath("/sites");
-  redirect(`/sites/${(site as { id: string }).id}/builder`);
+  return { siteId: (site as { id: string }).id };
 }
 
 export async function deleteSiteAction(siteId: string): Promise<{ error?: string }> {
@@ -165,7 +155,12 @@ export async function saveSiteVersionAction(
     .eq("id", siteId)
     .eq("owner_id", user.id)
     .single();
-  const site = rawSite as { id: string; theme: SiteTheme; sections: SiteSection[]; owner_id: string } | null;
+  const site = rawSite as {
+    id: string;
+    theme: SiteTheme;
+    sections: SiteSection[];
+    owner_id: string;
+  } | null;
   if (!site) return { error: "Site not found" };
 
   const { data: rawLatest } = await supabase

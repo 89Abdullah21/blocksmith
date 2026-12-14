@@ -1,7 +1,7 @@
 import Mustache from "mustache";
 import { sanitizeUrl } from "@/lib/blocks/sanitize";
 import { themeToVars } from "@/lib/blocks/render";
-import type { SiteTheme, SiteSection, BlockField } from "@/types/database";
+import type { SiteTheme, SiteSection, BlockField, BlockJson } from "@/types/database";
 import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
 const TAILWIND_CDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4/+esm";
@@ -13,7 +13,10 @@ function sanitizeContent(
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(data)) {
     const field = fields.find((f) => f.key === k);
-    if (!field) { out[k] = v; continue; }
+    if (!field) {
+      out[k] = v;
+      continue;
+    }
     if (field.type === "url") {
       out[k] = typeof v === "string" ? sanitizeUrl(v) : "#";
     } else if (field.type === "list" && Array.isArray(v)) {
@@ -23,8 +26,8 @@ function sanitizeContent(
         const sanitized: Record<string, unknown> = {};
         for (const subField of field.item) {
           const sv = row[subField.key];
-          sanitized[subField.key] = subField.type === "url" && typeof sv === "string"
-            ? sanitizeUrl(sv) : sv;
+          sanitized[subField.key] =
+            subField.type === "url" && typeof sv === "string" ? sanitizeUrl(sv) : sv;
         }
         return sanitized;
       });
@@ -45,6 +48,12 @@ export interface ResolvedSection {
   blockJson: { fields: BlockField[] } | null;
   content: Record<string, unknown>;
   hidden: boolean;
+  /** Raw fragments are inserted verbatim instead of being Mustache-rendered. */
+  raw?: boolean;
+}
+
+export interface SiteFragmentMap {
+  [versionId: string]: { html: string; blockJson: BlockJson | null };
 }
 
 const PREVIEW_BRIDGE = `
@@ -89,7 +98,7 @@ export function renderPage(
         if ("default" in f && f.default !== undefined) defaults[f.key] = f.default;
       }
       const data = sanitizeContent({ ...defaults, ...s.content }, fields);
-      const rendered = Mustache.render(s.html, data);
+      const rendered = s.raw ? s.html : Mustache.render(s.html, data);
 
       if (opts.mode === "preview") {
         return `<div data-section-id="${s.id}">${rendered}</div>`;
@@ -98,9 +107,10 @@ export function renderPage(
     })
     .join("\n");
 
-  const csp = opts.mode === "preview"
-    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob: https:; connect-src 'none'; frame-src 'none'; form-action 'none';">`
-    : "";
+  const csp =
+    opts.mode === "preview"
+      ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob: https:; connect-src 'none'; frame-src 'none'; form-action 'none';">`
+      : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -139,6 +149,7 @@ ${bodySections}
 
 export function resolveSiteSections(
   sections: SiteSection[],
+  fragments: SiteFragmentMap = {},
 ): ResolvedSection[] {
   return sections.map((s) => {
     // Try to resolve from starter blocks
@@ -155,12 +166,27 @@ export function resolveSiteSections(
         };
       }
     }
+
+    // Templates from the database are pre-loaded as inlined fragments.
+    const fragment = fragments[s.versionId];
+    if (fragment) {
+      return {
+        id: s.id,
+        html: fragment.html,
+        blockJson: fragment.blockJson,
+        content: s.content as Record<string, unknown>,
+        hidden: s.hidden,
+        raw: !fragment.blockJson || fragment.blockJson.fields.length === 0,
+      };
+    }
+
     return {
       id: s.id,
       html: "",
       blockJson: null,
       content: s.content as Record<string, unknown>,
       hidden: s.hidden,
+      raw: true,
     };
   });
 }

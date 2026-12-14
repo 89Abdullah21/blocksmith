@@ -39,14 +39,14 @@ export default async function SitesPage() {
         <Button asChild>
           <Link href="/sites/new">
             <Plus className="mr-2 h-4 w-4" />
-            New site
+            Create your own site
           </Link>
         </Button>
       </div>
 
       {sites.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-20">
-          <Monitor className="mb-4 h-10 w-10 text-muted-foreground/40" />
+          <Monitor className="text-muted-foreground/40 mb-4 h-10 w-10" />
           <p className="text-muted-foreground">No sites yet.</p>
           <Button asChild className="mt-4" variant="outline">
             <Link href="/sites/new">Create your first site</Link>
@@ -57,15 +57,15 @@ export default async function SitesPage() {
           {sites.map((site) => (
             <Link key={site.id} href={`/sites/${site.id}/builder`}>
               <Card className="h-full transition-shadow hover:shadow-md">
-                <div className="flex h-32 items-center justify-center rounded-t-xl border-b bg-muted/40">
-                  <Monitor className="h-10 w-10 text-primary/30" />
+                <div className="bg-muted/40 flex h-32 items-center justify-center rounded-t-xl border-b">
+                  <Monitor className="text-primary/30 h-10 w-10" />
                 </div>
                 <CardContent className="p-3">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium line-clamp-1">{site.name}</p>
-                    <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <p className="line-clamp-1 text-sm font-medium">{site.name}</p>
+                    <Lock className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
                   </div>
-                  <p className="mt-1.5 text-[10px] text-muted-foreground">
+                  <p className="text-muted-foreground mt-1.5 text-[10px]">
                     Updated {formatRelativeTime(site.updated_at)}
                   </p>
                 </CardContent>

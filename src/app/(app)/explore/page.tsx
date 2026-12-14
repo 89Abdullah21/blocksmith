@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ExploreFilters } from "@/components/feed/explore-filters";
 import { formatRelativeTime } from "@/lib/utils";
@@ -206,16 +207,24 @@ export default async function ExplorePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Explore</h1>
           <p className="text-muted-foreground">Browse community templates, grouped by category.</p>
         </div>
-        {items.length > 0 && (
-          <Badge variant="secondary" className="hidden sm:inline-flex">
-            {items.length} public {items.length === 1 ? "template" : "templates"}
-          </Badge>
-        )}
+        <div className="flex items-center gap-2">
+          {items.length > 0 && (
+            <Badge variant="secondary" className="hidden sm:inline-flex">
+              {items.length} public {items.length === 1 ? "template" : "templates"}
+            </Badge>
+          )}
+          <Button asChild size="sm" className="gap-1.5">
+            <Link href="/sites/new">
+              <Sparkles className="h-4 w-4" />
+              Create your own site
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <ExploreFilters params={params} />
