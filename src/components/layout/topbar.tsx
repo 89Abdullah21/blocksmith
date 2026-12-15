@@ -3,10 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Moon, Sun, Search, LogOut, User, Settings, Menu, Bell } from "lucide-react";
-import { useTheme } from "next-themes";
+import { Search, LogOut, User, Settings, Menu, Bell } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,7 +30,6 @@ interface TopbarProps {
 }
 
 export function Topbar({ user, unreadCount = 0, onMenuClick }: TopbarProps) {
-  const { theme, setTheme } = useTheme();
   const router = useRouter();
 
   async function handleSignOut() {
@@ -99,16 +98,7 @@ export function Topbar({ user, unreadCount = 0, onMenuClick }: TopbarProps) {
         </Button>
 
         {/* Theme toggle */}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          aria-label="Toggle theme"
-          className="relative rounded-xl"
-        >
-          <Sun className="h-4 w-4 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
-          <Moon className="absolute h-4 w-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
-        </Button>
+        <ThemeToggle />
 
         <span
           className="mx-0.5 hidden h-6 w-px bg-white/70 sm:block dark:bg-white/10"

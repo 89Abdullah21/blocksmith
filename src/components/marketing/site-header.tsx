@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowRight, Boxes, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -57,6 +58,7 @@ export function SiteHeader() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
+            <ThemeToggle />
             <Link
               href="/login"
               className="text-muted-foreground hover:text-foreground hidden rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:bg-white/60 sm:block dark:hover:bg-white/5"
