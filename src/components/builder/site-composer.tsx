@@ -13,14 +13,18 @@ import {
   Eye,
   EyeOff,
   Globe,
+  ExternalLink,
   GripVertical,
   Layers,
   Loader2,
   Lock,
+  Monitor,
   Plus,
   RefreshCw,
   Search,
+  Smartphone,
   Sparkles,
+  Tablet,
   Trash2,
   X,
 } from "lucide-react";
@@ -28,6 +32,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { DEFAULT_THEME } from "@/lib/constants";
 import { createSiteFromTemplatesAction } from "@/app/actions/sites";
@@ -81,6 +92,13 @@ const SLOT_LABELS: Record<string, string> = {
 
 type Scope = "all" | "mine" | "community";
 type MobilePanel = "templates" | "order" | null;
+type PreviewDevice = "desktop" | "tablet" | "mobile";
+
+const PREVIEW_WIDTHS: Record<PreviewDevice, number> = {
+  desktop: 1280,
+  tablet: 768,
+  mobile: 375,
+};
 
 interface SiteComposerProps {
   templates: ComposerTemplate[];
@@ -97,6 +115,9 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   const [mobilePanel, setMobilePanel] = React.useState<MobilePanel>(null);
   const [creating, setCreating] = React.useState(false);
   const [dragIndex, setDragIndex] = React.useState<number | null>(null);
+  const [previewTemplate, setPreviewTemplate] = React.useState<ComposerTemplate | null>(null);
+  const [previewDevice, setPreviewDevice] = React.useState<PreviewDevice>("desktop");
+  const [previewFrameKey, setPreviewFrameKey] = React.useState(0);
 
   const [fragments, setFragments] = React.useState<SiteFragmentMap>({});
   const fragmentsRef = React.useRef<SiteFragmentMap>({});
@@ -122,6 +143,26 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     const resolved = resolveSiteSections(sections, fragments);
     return renderPage(DEFAULT_THEME as SiteTheme, resolved, { mode: "preview" });
   }, [sections, fragments, selected.length]);
+
+  const templatePreviewHtml = React.useMemo(() => {
+    if (!previewTemplate) return null;
+    const fragment = fragments[previewTemplate.versionId];
+    if (!fragment) return null;
+    const resolved = resolveSiteSections(
+      [
+        {
+          id: "template-preview",
+          slot: (previewTemplate.slot ?? "other") as SiteSection["slot"],
+          itemId: previewTemplate.id,
+          versionId: previewTemplate.versionId,
+          hidden: false,
+          content: {},
+        },
+      ],
+      { [previewTemplate.versionId]: fragment },
+    );
+    return renderPage(DEFAULT_THEME as SiteTheme, resolved, { mode: "preview" });
+  }, [previewTemplate, fragments]);
 
   const filtered = React.useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -159,6 +200,9 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       !fragments[entry.template.versionId] && loadingRef.current.has(entry.template.versionId),
   );
   const hasFragmentError = selected.some((entry) => fragmentErrors.has(entry.template.versionId));
+  const previewFragmentError = previewTemplate
+    ? fragmentErrors.has(previewTemplate.versionId)
+    : false;
 
   async function loadFragment(template: ComposerTemplate, force = false) {
     if (loadingRef.current.has(template.versionId)) return;
@@ -217,6 +261,26 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     setSelected((previous) =>
       previous.map((entry) => (entry.uid === uid ? { ...entry, hidden: !entry.hidden } : entry)),
     );
+  }
+
+  function openTemplatePreview(template: ComposerTemplate) {
+    setPreviewTemplate(template);
+    setPreviewDevice("desktop");
+    setPreviewFrameKey((key) => key + 1);
+    if (!fragmentsRef.current[template.versionId]) void loadFragment(template);
+  }
+
+  function openPreviewInNewTab() {
+    if (!templatePreviewHtml) return;
+    const blob = new Blob([templatePreviewHtml], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const win = window.open(url, "_blank");
+    if (!win) {
+      URL.revokeObjectURL(url);
+      toast.error("Your browser blocked the new tab. Allow pop-ups and try again.");
+      return;
+    }
+    win.addEventListener("unload", () => URL.revokeObjectURL(url));
   }
 
   async function handleCreate() {
@@ -344,16 +408,19 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                   {group.items.map((template) => {
                     const count = addedCount(template);
                     return (
-                      <button
+                      <div
                         key={template.id}
-                        type="button"
-                        onClick={() => addTemplate(template)}
                         className={cn(
-                          "group hover:border-primary/40 w-full rounded-xl border border-white/60 bg-white/50 p-2.5 text-left transition-colors hover:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10",
+                          "group hover:border-primary/40 relative rounded-xl border border-white/60 bg-white/50 transition-colors hover:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10",
                           count > 0 && "border-primary/30 bg-primary/5 dark:bg-primary/10",
                         )}
                       >
-                        <div className="flex items-start gap-2">
+                        <button
+                          type="button"
+                          onClick={() => addTemplate(template)}
+                          aria-label={`Add ${template.name} to page`}
+                          className="flex w-full items-start gap-2 rounded-xl p-2.5 pr-14 text-left"
+                        >
                           <span className="bg-primary/10 text-primary mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
                             {template.kind === "block" ? (
                               <Boxes className="h-3.5 w-3.5" />
@@ -381,6 +448,17 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                               </p>
                             )}
                           </div>
+                        </button>
+                        <div className="absolute top-2 right-2 flex flex-col items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openTemplatePreview(template)}
+                            aria-label={`Preview ${template.name}`}
+                            title="Preview live template"
+                            className="border-muted-foreground/30 text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border bg-white/70 transition-colors dark:bg-slate-900/70"
+                          >
+                            <Eye className="h-3 w-3" />
+                          </button>
                           <span
                             className={cn(
                               "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors",
@@ -396,7 +474,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                             )}
                           </span>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -749,6 +827,134 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           Order ({selected.length})
         </Button>
       </div>
+
+      <Dialog
+        open={previewTemplate !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreviewTemplate(null);
+        }}
+      >
+        <DialogContent className="flex h-[90dvh] max-h-[900px] w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:rounded-2xl">
+          {previewTemplate && (
+            <>
+              <DialogHeader className="shrink-0 space-y-1 border-b border-white/60 px-4 py-3 pr-12 text-left dark:border-white/10">
+                <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
+                  <span className="truncate">{previewTemplate.name}</span>
+                  <Badge variant="secondary" className="text-[10px] capitalize">
+                    {previewTemplate.slot ?? previewTemplate.kind}
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Live view · {previewTemplate.isOwn ? "Yours" : previewTemplate.ownerName}
+                  {previewTemplate.description ? ` · ${previewTemplate.description}` : ""}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/50 px-4 py-2 dark:border-white/10 dark:bg-white/5">
+                <div className="bg-muted/60 flex items-center gap-0.5 rounded-lg p-0.5">
+                  {(
+                    [
+                      { id: "desktop", label: "Desktop", icon: Monitor },
+                      { id: "tablet", label: "Tablet", icon: Tablet },
+                      { id: "mobile", label: "Mobile", icon: Smartphone },
+                    ] as const
+                  ).map((device) => (
+                    <button
+                      key={device.id}
+                      type="button"
+                      onClick={() => setPreviewDevice(device.id)}
+                      aria-label={`${device.label} view`}
+                      aria-pressed={previewDevice === device.id}
+                      title={`${device.label} view`}
+                      className={cn(
+                        "flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+                        previewDevice === device.id
+                          ? "text-foreground bg-white shadow-sm dark:bg-white/10"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <device.icon className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">{device.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={() => setPreviewFrameKey((key) => key + 1)}
+                    aria-label="Reload preview"
+                    title="Reload preview"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={openPreviewInNewTab}
+                    disabled={!templatePreviewHtml}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open in new tab
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={() => {
+                      addTemplate(previewTemplate);
+                      setPreviewTemplate(null);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add to page
+                  </Button>
+                </div>
+              </div>
+
+              <div className="bg-muted/20 min-h-0 flex-1 overflow-auto p-3">
+                {templatePreviewHtml ? (
+                  <div
+                    className="mx-auto h-full transition-all duration-200"
+                    style={{ width: PREVIEW_WIDTHS[previewDevice], maxWidth: "100%" }}
+                  >
+                    <iframe
+                      key={previewFrameKey}
+                      title={`${previewTemplate.name} live preview`}
+                      srcDoc={templatePreviewHtml}
+                      sandbox="allow-scripts"
+                      className="block h-full min-h-[360px] w-full rounded-lg border bg-white shadow-sm"
+                    />
+                  </div>
+                ) : previewFragmentError ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                    <AlertCircle className="text-destructive h-7 w-7" />
+                    <p className="text-sm font-medium">
+                      Couldn&apos;t load the live preview for this template.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => void loadFragment(previewTemplate, true)}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Retry
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="text-muted-foreground flex h-full items-center justify-center gap-2 text-sm">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading live preview…
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
