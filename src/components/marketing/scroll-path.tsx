@@ -108,14 +108,18 @@ export function ScrollPath({ children }: { children: React.ReactNode }) {
       frame = 0;
       if (!total) return;
 
+      const target = targetLength();
+
       if (reducedMotion.matches) {
-        current = total;
+        // Follow the scroll position without easing. Jumping straight to the
+        // end here made the line look fully drawn on devices that enable
+        // "reduce motion" (common on phones), even at the top of the page.
+        current = target;
         draw();
         return;
       }
 
       const elapsed = lastTime ? Math.min(time - lastTime, 64) : 16;
-      const target = targetLength();
       const distance = target - current;
       const settled = Math.abs(distance) < 0.5;
       current = settled ? target : current + distance * (1 - Math.exp(-elapsed / EASE_MS));
