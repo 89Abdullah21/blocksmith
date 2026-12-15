@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Bookmark,
   Boxes,
   Check,
   ChevronRight,
@@ -44,6 +45,11 @@ import { DEFAULT_THEME } from "@/lib/constants";
 import { createSiteFromTemplatesAction } from "@/app/actions/sites";
 import { renderPage, resolveSiteSections } from "@/lib/sites/render-page";
 import type { SiteFragmentMap } from "@/lib/sites/render-page";
+import {
+  TEMPLATE_GROUP_LABELS,
+  TEMPLATE_GROUP_ORDER,
+  resolveTemplateGroup,
+} from "@/lib/sites/template-groups";
 import type { SiteSection, SiteTheme } from "@/types/database";
 
 export interface ComposerTemplate {
@@ -57,6 +63,7 @@ export interface ComposerTemplate {
   ownerId: string;
   ownerName: string;
   isOwn: boolean;
+  isSaved: boolean;
   tags: string[];
 }
 
@@ -66,31 +73,7 @@ interface SelectedTemplate {
   hidden: boolean;
 }
 
-const SLOT_ORDER = [
-  "header",
-  "hero",
-  "features",
-  "pricing",
-  "testimonials",
-  "cta",
-  "footer",
-  "other",
-  "snippet",
-] as const;
-
-const SLOT_LABELS: Record<string, string> = {
-  header: "Headers",
-  hero: "Heroes",
-  features: "Features",
-  pricing: "Pricing",
-  testimonials: "Testimonials",
-  cta: "Call to action",
-  footer: "Footers",
-  other: "Other blocks",
-  snippet: "Snippets",
-};
-
-type Scope = "all" | "mine" | "community";
+type Scope = "all" | "mine" | "community" | "saved";
 type MobilePanel = "templates" | "order" | null;
 type PreviewDevice = "desktop" | "tablet" | "mobile";
 
@@ -169,6 +152,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     return templates.filter((template) => {
       if (scope === "mine" && !template.isOwn) return false;
       if (scope === "community" && template.isOwn) return false;
+      if (scope === "saved" && !template.isSaved) return false;
       if (!needle) return true;
       return [
         template.name,
@@ -184,13 +168,12 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   const groups = React.useMemo(
     () =>
-      SLOT_ORDER.map((slot) => ({
-        slot,
-        label: SLOT_LABELS[slot] ?? slot,
-        items: filtered.filter(
-          (template) =>
-            (template.slot ?? (template.kind === "snippet" ? "snippet" : "other")) === slot,
-        ),
+      TEMPLATE_GROUP_ORDER.map((groupKey) => ({
+        slot: groupKey,
+        label: TEMPLATE_GROUP_LABELS[groupKey],
+        items: filtered
+          .filter((template) => resolveTemplateGroup(template) === groupKey)
+          .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
       })).filter((group) => group.items.length > 0),
     [filtered],
   );
@@ -358,6 +341,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
             [
               { id: "all", label: "All" },
               { id: "mine", label: "Mine" },
+              { id: "saved", label: "Saved" },
               { id: "community", label: "Community" },
             ] as const
           ).map((option) => (
@@ -366,7 +350,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
               type="button"
               onClick={() => setScope(option.id)}
               className={cn(
-                "flex-1 rounded-md px-2 py-1 transition-colors",
+                "flex-1 rounded-md px-1.5 py-1 transition-colors",
                 scope === option.id
                   ? "text-foreground bg-white shadow-sm dark:bg-white/10"
                   : "text-muted-foreground hover:text-foreground",
@@ -391,9 +375,22 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
             </Button>
           </div>
         ) : groups.length === 0 ? (
-          <p className="text-muted-foreground py-8 text-center text-xs">
-            No templates match your search.
-          </p>
+          scope === "saved" && !query.trim() ? (
+            <div className="rounded-xl border border-dashed p-4 text-center">
+              <Bookmark className="text-muted-foreground/40 mx-auto mb-2 h-7 w-7" />
+              <p className="text-sm font-medium">No saved templates yet</p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Save templates from Explore or favorite them in your library to find them here.
+              </p>
+              <Button asChild size="sm" className="mt-3" variant="outline">
+                <a href="/explore">Browse Explore</a>
+              </Button>
+            </div>
+          ) : (
+            <p className="text-muted-foreground py-8 text-center text-xs">
+              No templates match your search.
+            </p>
+          )
         ) : (
           <div className="space-y-5">
             {groups.map((group) => (

@@ -32,7 +32,7 @@ export default async function NewSitePage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [ownRes, publicRes, profileRes] = await Promise.all([
+  const [ownRes, publicRes, profileRes, savesRes, favoritesRes] = await Promise.all([
     supabase
       .from("items")
       .select(ITEM_FIELDS)
@@ -51,13 +51,35 @@ export default async function NewSitePage() {
       .order("updated_at", { ascending: false })
       .limit(200),
     supabase.from("profiles").select("id, username, display_name").eq("id", user.id).maybeSingle(),
+    supabase.from("saves").select("item_id").eq("user_id", user.id),
+    supabase.from("favorites").select("item_id").eq("user_id", user.id),
   ]);
 
   const ownItems = (ownRes.data ?? []) as ItemRow[];
   const publicItems = (publicRes.data ?? []) as ItemRow[];
   const profile = profileRes.data as ProfileRow | null;
 
-  const ownerIds = [...new Set(publicItems.map((item) => item.owner_id))];
+  const savedItemIds = new Set<string>([
+    ...((savesRes.data ?? []) as Array<{ item_id: string }>).map((save) => save.item_id),
+    ...((favoritesRes.data ?? []) as Array<{ item_id: string }>).map((favorite) => favorite.item_id),
+  ]);
+
+  const knownIds = new Set([...ownItems, ...publicItems].map((item) => item.id));
+  const missingSavedIds = [...savedItemIds].filter((id) => !knownIds.has(id));
+  let savedExtraItems: ItemRow[] = [];
+  if (missingSavedIds.length > 0) {
+    const { data: rawSavedItems } = await supabase
+      .from("items")
+      .select(ITEM_FIELDS)
+      .in("id", missingSavedIds)
+      .not("current_version_id", "is", null)
+      .is("deleted_at", null);
+    savedExtraItems = (rawSavedItems ?? []) as ItemRow[];
+  }
+
+  const ownerIds = [
+    ...new Set([...publicItems, ...savedExtraItems].map((item) => item.owner_id)),
+  ];
   let owners = new Map<string, ProfileRow>();
   if (ownerIds.length > 0) {
     const { data: rawOwners } = await supabase
@@ -80,6 +102,7 @@ export default async function NewSitePage() {
       ownerId: item.owner_id,
       ownerName: isOwn ? "You" : (owner?.display_name ?? owner?.username ?? "Community"),
       isOwn,
+      isSaved: savedItemIds.has(item.id),
       tags: item.tags,
     };
   };
@@ -87,6 +110,7 @@ export default async function NewSitePage() {
   const templates: ComposerTemplate[] = [
     ...ownItems.map((item) => toTemplate(item, true)),
     ...publicItems.map((item) => toTemplate(item, false)),
+    ...savedExtraItems.map((item) => toTemplate(item, item.owner_id === user.id)),
   ];
 
   const displayName = profile?.display_name ?? profile?.username;
