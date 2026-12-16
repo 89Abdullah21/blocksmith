@@ -312,12 +312,23 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
         <TabsContent value="files" className="mt-0">
           {latestVersion ? (
             <div className="overflow-hidden rounded-2xl border border-white/60 bg-white/40 dark:border-white/10 dark:bg-white/5">
-              <div className="flex items-center justify-between border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
                 <span className="text-sm font-medium">Version {latestVersion.number}</span>
-                <span className="text-muted-foreground text-xs">
-                  {latestVersion.file_manifest.length} file
-                  {latestVersion.file_manifest.length !== 1 ? "s" : ""}
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-muted-foreground text-xs">
+                    {latestVersion.file_manifest.length} file
+                    {latestVersion.file_manifest.length !== 1 ? "s" : ""}
+                  </span>
+                  <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
+                    <a
+                      href={`/api/items/${item.id}/zip?versionId=${encodeURIComponent(latestVersion.id)}`}
+                      download
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download ZIP
+                    </a>
+                  </Button>
+                </div>
               </div>
               <div className="divide-y divide-white/50 dark:divide-white/10">
                 {latestVersion.file_manifest.map((file) => (

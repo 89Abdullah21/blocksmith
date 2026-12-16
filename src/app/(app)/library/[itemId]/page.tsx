@@ -294,32 +294,25 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
 
         <TabsContent value="files" className="mt-0">
           {latestVersion ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/45 px-4 py-3 dark:border-white/10 dark:bg-white/5">
-                <div>
-                  <p className="text-sm font-medium">Download all files</p>
-                  <p className="text-muted-foreground text-xs">
-                    Get every file from version {latestVersion.number} in one ZIP archive.
-                  </p>
-                </div>
-                <Button asChild size="sm" className="gap-1.5">
-                  <a
-                    href={`/api/items/${item.id}/zip?versionId=${encodeURIComponent(latestVersion.id)}`}
-                    download
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download all (.zip)
-                  </a>
-                </Button>
-              </div>
-              <div className="overflow-hidden rounded-2xl border border-white/60 bg-white/40 dark:border-white/10 dark:bg-white/5">
-                <div className="flex items-center justify-between border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
-                  <span className="text-sm font-medium">Version {latestVersion.number}</span>
+            <div className="overflow-hidden rounded-2xl border border-white/60 bg-white/40 dark:border-white/10 dark:bg-white/5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
+                <span className="text-sm font-medium">Version {latestVersion.number}</span>
+                <div className="flex items-center gap-2.5">
                   <span className="text-muted-foreground text-xs">
                     {latestVersion.file_manifest.length} file
                     {latestVersion.file_manifest.length !== 1 ? "s" : ""}
                   </span>
+                  <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
+                    <a
+                      href={`/api/items/${item.id}/zip?versionId=${encodeURIComponent(latestVersion.id)}`}
+                      download
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download ZIP
+                    </a>
+                  </Button>
                 </div>
+              </div>
                 <div className="divide-y divide-white/50 dark:divide-white/10">
                   {latestVersion.file_manifest.map((file) => (
                     <div
@@ -347,7 +340,6 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
                     </div>
                   ))}
                 </div>
-              </div>
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-14 text-center">
