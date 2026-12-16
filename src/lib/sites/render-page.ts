@@ -56,6 +56,17 @@ export interface SiteFragmentMap {
   [versionId: string]: { html: string; blockJson: BlockJson | null };
 }
 
+/** Render one resolved section with its defaults, field sanitization and Mustache data. */
+export function renderResolvedSection(section: ResolvedSection): string {
+  const fields = section.blockJson?.fields ?? [];
+  const defaults: Record<string, unknown> = {};
+  for (const field of fields) {
+    if ("default" in field && field.default !== undefined) defaults[field.key] = field.default;
+  }
+  const data = sanitizeContent({ ...defaults, ...section.content }, fields);
+  return section.raw ? section.html : Mustache.render(section.html, data);
+}
+
 const PREVIEW_BRIDGE = `
 <script>
 (function(){
@@ -92,13 +103,7 @@ export function renderPage(
 
   const bodySections = visibleSections
     .map((s) => {
-      const fields = s.blockJson?.fields ?? [];
-      const defaults: Record<string, unknown> = {};
-      for (const f of fields) {
-        if ("default" in f && f.default !== undefined) defaults[f.key] = f.default;
-      }
-      const data = sanitizeContent({ ...defaults, ...s.content }, fields);
-      const rendered = s.raw ? s.html : Mustache.render(s.html, data);
+      const rendered = renderResolvedSection(s);
 
       if (opts.mode === "preview") {
         return `<div data-section-id="${s.id}">${rendered}</div>`;

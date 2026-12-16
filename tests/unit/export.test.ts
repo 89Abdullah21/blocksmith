@@ -1,0 +1,291 @@
+import { describe, it, expect } from "vitest";
+import { buildSiteExport } from "@/lib/sites/export";
+import type { ExportTemplateVersion, SiteExportBundle } from "@/lib/sites/export";
+import { DEFAULT_THEME } from "@/lib/constants";
+import type { BlockJson, FileManifestEntry, SiteSection, SiteTheme } from "@/types/database";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function bytes(text: string): Uint8Array {
+  return encoder.encode(text);
+}
+
+function mimeFor(path: string): string {
+  if (path.endsWith(".css")) return "text/css";
+  if (path.endsWith(".js")) return "text/javascript";
+  if (path.endsWith(".html")) return "text/html";
+  if (path.endsWith(".png")) return "image/png";
+  if (path.endsWith(".json")) return "application/json";
+  return "text/plain";
+}
+
+function makeTemplate(
+  files: Record<string, string | Uint8Array>,
+  entryPath: string | null,
+  blockJson: BlockJson | null = null,
+): ExportTemplateVersion {
+  const manifest: FileManifestEntry[] = Object.entries(files).map(([path, content]) => ({
+    path,
+    size: typeof content === "string" ? bytes(content).byteLength : content.byteLength,
+    sha256: "a".repeat(64),
+    mime: mimeFor(path),
+  }));
+  const fileMap = new Map<string, Uint8Array>();
+  for (const [path, content] of Object.entries(files)) {
+    fileMap.set(path, typeof content === "string" ? bytes(content) : content);
+  }
+  return { entryPath, files: fileMap, manifest, blockJson };
+}
+
+function section(overrides: Partial<SiteSection>): SiteSection {
+  return {
+    id: "section-0",
+    slot: "hero",
+    itemId: "11111111-1111-4111-8111-111111111111",
+    versionId: "22222222-2222-4222-8222-222222222222",
+    hidden: false,
+    content: {},
+    ...overrides,
+  };
+}
+
+function textFile(bundle: SiteExportBundle, path: string): string {
+  const value = bundle.files.get(path);
+  if (value === undefined) throw new Error(`Missing file: ${path}`);
+  return typeof value === "string" ? value : decoder.decode(value);
+}
+
+function assetPathEndingWith(bundle: SiteExportBundle, suffix: string): string {
+  const match = [...bundle.files.keys()].find((path) => path.startsWith("assets/") && path.endsWith(suffix));
+  if (!match) throw new Error(`Missing asset ending with ${suffix}`);
+  return match;
+}
+
+const BLOCK_JSON: BlockJson = {
+  standard: "1.0",
+  name: "Hero",
+  slot: "hero",
+  runtime: "html",
+  description: "Hero",
+  tags: [],
+  fields: [{ key: "title", label: "Title", type: "text", default: "Default" }],
+};
+
+describe("buildSiteExport", () => {
+  it("combines template CSS and JS, rewrites asset URLs, and copies other files", async () => {
+    const versionA = "22222222-2222-4222-8222-222222222222";
+    const versionB = "33333333-3333-4333-8333-333333333333";
+    const itemA = "11111111-1111-4111-8111-111111111111";
+    const itemB = "44444444-4444-4444-8444-444444444444";
+
+    const logoBytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+    const bgBytes = new Uint8Array([137, 80, 78, 71, 4, 5, 6]);
+    const photoBytes = new Uint8Array([137, 80, 78, 71, 7, 8, 9]);
+
+    const templateA = makeTemplate(
+      {
+        "block.html": `<!doctype html>
+<html>
+<head>
+  <title>Template A</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/app.js"></script>
+</head>
+<body>
+  <section data-block="hero" class="bg-surface p-8">
+    <h1>{{title}}</h1>
+    <img src="images/logo.png" alt="Logo">
+  </section>
+</body>
+</html>`,
+        "css/styles.css": `.hero { background-image: url("../images/bg.png"); }`,
+        "js/app.js":
+          'window.heroLoaded = true; const logo = "../images/logo.png"; const remote = "https://example.com/a.png";',
+        "images/logo.png": logoBytes,
+        "images/bg.png": bgBytes,
+        "docs/notes.txt": "template notes",
+      },
+      "block.html",
+      BLOCK_JSON,
+    );
+
+    const templateB = makeTemplate(
+      {
+        "index.html": `<!doctype html>
+<html>
+<head>
+  <link rel="stylesheet" href="https://fonts.example/css.css">
+  <style>.inline-style { color: red; }</style>
+</head>
+<body>
+  <section data-block="features">
+    <p>Static template</p>
+    <img src="./images/photo.png" alt="Photo">
+    <script>window.staticReady = true;</script>
+  </section>
+</body>
+</html>`,
+        "images/photo.png": photoBytes,
+      },
+      "index.html",
+    );
+
+    const sections = [
+      section({
+        id: "section-a",
+        itemId: itemA,
+        versionId: versionA,
+        content: { title: "Hello Export" },
+      }),
+      section({
+        id: "section-a-duplicate",
+        itemId: itemA,
+        versionId: versionA,
+        content: { title: "Second Instance" },
+      }),
+      section({
+        id: "section-b",
+        itemId: itemB,
+        versionId: versionB,
+        slot: "features",
+      }),
+      section({
+        id: "section-hidden",
+        itemId: itemB,
+        versionId: versionB,
+        hidden: true,
+        content: { title: "This should not appear" },
+      }),
+    ];
+
+    const bundle = await buildSiteExport({
+      name: "Test Site",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections,
+      templates: { [versionA]: templateA, [versionB]: templateB },
+    });
+
+    const html = textFile(bundle, "index.html");
+    expect(html).toContain('<link rel="stylesheet" href="styles.css">');
+    expect(html).toContain('<script src="scripts.js"></script>');
+    expect(html).not.toContain("<style");
+    expect(html).not.toContain("css/styles.css");
+    expect(html).not.toContain("window.heroLoaded");
+    expect(html).not.toContain("window.staticReady");
+    expect(html).not.toContain("fonts.example");
+    expect(html).toContain("Hello Export");
+    expect(html).toContain("Second Instance");
+
+    const logoPath = assetPathEndingWith(bundle, "/images/logo.png");
+    const bgPath = assetPathEndingWith(bundle, "/images/bg.png");
+    const photoPath = assetPathEndingWith(bundle, "/images/photo.png");
+    expect(logoPath.startsWith("assets/")).toBe(true);
+    expect(bgPath.startsWith("assets/")).toBe(true);
+    expect(photoPath.startsWith("assets/")).toBe(true);
+    expect(html).toContain(`src="${logoPath}"`);
+    expect(html).toContain(`src="${photoPath}"`);
+    expect(bundle.files.get(logoPath)).toEqual(logoBytes);
+    expect(bundle.files.get(bgPath)).toEqual(bgBytes);
+    expect(bundle.files.get(photoPath)).toEqual(photoBytes);
+
+    const styles = textFile(bundle, "styles.css");
+    expect(styles).toContain("@import url(\"https://fonts.googleapis.com");
+    expect(styles).toContain("@import url(\"https://fonts.example/css.css\");");
+    expect(styles).toContain(`.hero { background-image: url("${bgPath}"); }`);
+    expect(styles).toContain(".inline-style { color: red; }");
+    expect(styles).toContain(".bg-surface");
+    // Duplicate instances share the same template stylesheet.
+    expect(styles.split(".hero { background-image")).toHaveLength(2);
+
+    const scripts = textFile(bundle, "scripts.js");
+    expect(scripts).toContain("window.heroLoaded = true;");
+    expect(scripts).toContain(`const logo = "${logoPath}";`);
+    expect(scripts).toContain('const remote = "https://example.com/a.png";');
+    expect(scripts).not.toContain("../images/logo.png");
+    expect(scripts).toContain("window.staticReady = true;");
+    // Linked scripts are including once even when a template is repeated.
+    expect(scripts.split("window.heroLoaded = true;")).toHaveLength(2);
+
+    expect(textFile(bundle, "site.json")).toContain("Test Site");
+    expect(textFile(bundle, "CREDITS.md")).toContain("Credits for Test Site");
+    expect(textFile(bundle, "README.md")).toContain("styles.css");
+    expect(textFile(bundle, "README.md")).toContain("scripts.js");
+
+    const copiedNotes = assetPathEndingWith(bundle, "/docs/notes.txt");
+    expect(textFile(bundle, copiedNotes)).toBe("template notes");
+  });
+
+  it("moves starter styles and scripts into the combined files and scopes currentScript", async () => {
+    const bundle = await buildSiteExport({
+      name: "Starter Site",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections: [
+        section({
+          id: "section-0",
+          itemId: "starter:hero-typewriter",
+          versionId: "starter:hero-typewriter",
+          content: {
+            prefix: "Build",
+            word1: "faster",
+            word2: "smarter",
+            word3: "better",
+            subtext: "Sub",
+            ctaLabel: "Go",
+            ctaHref: "#",
+          },
+        }),
+        section({
+          id: "section-1",
+          itemId: "starter:testimonials-marquee",
+          versionId: "starter:testimonials-marquee",
+          slot: "testimonials",
+          content: {
+            headline: "Loved by teams",
+            items: [{ quote: "Great", name: "A", role: "B" }],
+          },
+        }),
+      ],
+      templates: {},
+    });
+
+    const html = textFile(bundle, "index.html");
+    expect(html).not.toContain("<style");
+    expect(html).not.toContain("document.currentScript");
+    expect(html).toContain('data-export-block="section-0"');
+    expect(html).toContain('<script src="scripts.js"></script>');
+
+    const styles = textFile(bundle, "styles.css");
+    expect(styles).toContain("@keyframes marquee");
+
+    const scripts = textFile(bundle, "scripts.js");
+    expect(scripts).not.toContain("document.currentScript");
+    expect(scripts).toContain(`document.querySelector('[data-export-block="section-0"]')`);
+  });
+
+  it("omits scripts.js when no template adds scripts", async () => {
+    const bundle = await buildSiteExport({
+      name: "Quiet Site",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections: [
+        section({
+          id: "section-0",
+          itemId: "starter:hero-centered",
+          versionId: "starter:hero-centered",
+          content: {
+            headline: "Quiet",
+            subtext: "No scripts here",
+            ctaLabel: "Go",
+            ctaHref: "#",
+          },
+        }),
+      ],
+      templates: {},
+    });
+
+    const html = textFile(bundle, "index.html");
+    expect(bundle.files.has("scripts.js")).toBe(false);
+    expect(html).not.toContain("scripts.js");
+    expect(html).toContain("Quiet");
+  });
+});

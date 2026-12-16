@@ -1,16 +1,15 @@
 "use client";
 
 import * as React from "react";
-import JSZip from "jszip";
 import { Download, Copy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { renderPage, resolveSiteSections } from "@/lib/sites/render-page";
 import type { SiteFragmentMap } from "@/lib/sites/render-page";
 import type { SiteTheme, SiteSection } from "@/types/database";
-import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
 interface ExportDialogProps {
+  siteId: string;
   siteName: string;
   theme: SiteTheme;
   sections: SiteSection[];
@@ -19,6 +18,7 @@ interface ExportDialogProps {
 }
 
 export function ExportDialog({
+  siteId,
   siteName,
   theme,
   sections,
@@ -35,25 +35,38 @@ export function ExportDialog({
   async function handleExportZip() {
     setExporting(true);
     try {
-      const zip = new JSZip();
-      zip.file("index.html", exportHtml);
-      zip.file("site.json", JSON.stringify({ name: siteName, theme, sections }, null, 2));
-      zip.file("CREDITS.md", buildCredits(siteName, sections));
-      zip.file(
-        "README.md",
-        `# ${siteName}\n\nBuilt with [Blocksmith](https://github.com/blocksmith-dev/blocksmith).\n\n## Open locally\n\nOpen \`index.html\` in your browser.\n\n## Deploy for free\n\n- **Vercel / Netlify**: drag the folder into the dashboard.\n- **GitHub Pages**: push to a repo and enable Pages.\n\n## Roadmap\n\n- [ ] Compile Tailwind to static CSS at export time (removes CDN dependency).\n- [ ] Multi-page support.\n- [ ] One-click deploy to Vercel/Netlify from the builder.\n`,
-      );
+      const response = await fetch(`/api/sites/${siteId}/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: siteName, theme, sections }),
+      });
 
-      const blob = await zip.generateAsync({ type: "blob" });
+      if (!response.ok) {
+        let message = "Export failed";
+        try {
+          const data = (await response.json()) as { error?: string };
+          if (data.error) message = data.error;
+        } catch {
+          // Use the default message when the response has no JSON body.
+        }
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filename =
+        disposition.match(/filename="?([^";]+)"?/i)?.[1] ??
+        `${siteName.replace(/[^a-z0-9]/gi, "-").toLowerCase() || "site"}.zip`;
+
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${siteName.replace(/[^a-z0-9]/gi, "-").toLowerCase()}.zip`;
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Site exported!");
     } catch (err) {
-      toast.error("Export failed: " + String(err));
+      toast.error("Export failed: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setExporting(false);
     }
@@ -79,12 +92,25 @@ export function ExportDialog({
         </button>
         <h2 className="mb-1 text-lg font-bold">Export site</h2>
         <p className="text-muted-foreground mb-6 text-sm">
-          Download a complete ZIP with HTML, theme data, and credits.
+          Download a complete ZIP with the page, combined CSS and JS, and every asset used by its
+          templates.
         </p>
 
         <div className="bg-muted/40 mb-6 space-y-1 rounded-lg p-4 font-mono text-xs">
           <p>
-            📄 index.html <span className="text-muted-foreground">— full page (Tailwind CDN)</span>
+            📄 index.html <span className="text-muted-foreground">— full page</span>
+          </p>
+          <p>
+            🎨 styles.css{" "}
+            <span className="text-muted-foreground">— compiled Tailwind + all template CSS</span>
+          </p>
+          <p>
+            ⚙️ scripts.js{" "}
+            <span className="text-muted-foreground">— all template scripts combined</span>
+          </p>
+          <p>
+            🖼️ assets/{" "}
+            <span className="text-muted-foreground">— images, fonts, and other template files</span>
           </p>
           <p>
             📄 site.json{" "}
@@ -99,8 +125,9 @@ export function ExportDialog({
         </div>
 
         <p className="text-muted-foreground mb-4 text-xs">
-          Note: Tailwind is loaded from CDN in the exported file. A future version will compile
-          Tailwind to a static CSS file. See <code>docs/ARCHITECTURE.md</code>.
+          Multiple templates are merged into one <code>styles.css</code> and one{" "}
+          <code>scripts.js</code>, so the exported folder works without any build step or CDN
+          runtime.
         </p>
 
         <div className="flex gap-3">
@@ -116,34 +143,4 @@ export function ExportDialog({
       </div>
     </div>
   );
-}
-
-function buildCredits(siteName: string, sections: SiteSection[]): string {
-  const lines = [`# Credits for ${siteName}`, ""];
-  lines.push(
-    "This site was built with [Blocksmith](https://github.com/blocksmith-dev/blocksmith).",
-    "",
-  );
-  lines.push("## Blocks used", "");
-
-  const seen = new Set<string>();
-  for (const section of sections) {
-    if (section.versionId.startsWith("starter:")) {
-      const slug = section.versionId.replace("starter:", "");
-      if (seen.has(slug)) continue;
-      seen.add(slug);
-      const block = STARTER_BLOCKS.find((b) => b.slug === slug);
-      if (block) {
-        lines.push(
-          `- **${block.blockJson.name}** (starter block, slot: ${block.blockJson.slot}) — MIT License`,
-        );
-      }
-    }
-  }
-
-  lines.push(
-    "",
-    "All starter blocks are MIT licensed. See https://github.com/blocksmith-dev/blocksmith for details.",
-  );
-  return lines.join("\n");
 }

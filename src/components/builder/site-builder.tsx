@@ -537,6 +537,7 @@ export function SiteBuilder({
 
       {showExport && (
         <ExportDialog
+          siteId={siteId}
           siteName={name}
           theme={theme}
           sections={sections}

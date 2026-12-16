@@ -294,40 +294,59 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
 
         <TabsContent value="files" className="mt-0">
           {latestVersion ? (
-            <div className="overflow-hidden rounded-2xl border border-white/60 bg-white/40 dark:border-white/10 dark:bg-white/5">
-              <div className="flex items-center justify-between border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
-                <span className="text-sm font-medium">Version {latestVersion.number}</span>
-                <span className="text-muted-foreground text-xs">
-                  {latestVersion.file_manifest.length} file
-                  {latestVersion.file_manifest.length !== 1 ? "s" : ""}
-                </span>
-              </div>
-              <div className="divide-y divide-white/50 dark:divide-white/10">
-                {latestVersion.file_manifest.map((file) => (
-                  <div
-                    key={file.path}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/45 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+                <div>
+                  <p className="text-sm font-medium">Download all files</p>
+                  <p className="text-muted-foreground text-xs">
+                    Get every file from version {latestVersion.number} in one ZIP archive.
+                  </p>
+                </div>
+                <Button asChild size="sm" className="gap-1.5">
+                  <a
+                    href={`/api/items/${item.id}/zip?versionId=${encodeURIComponent(latestVersion.id)}`}
+                    download
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <FileText className="text-muted-foreground h-4 w-4 shrink-0" />
-                      <span className="truncate font-mono text-xs">{file.path}</span>
+                    <Download className="h-3.5 w-3.5" />
+                    Download all (.zip)
+                  </a>
+                </Button>
+              </div>
+              <div className="overflow-hidden rounded-2xl border border-white/60 bg-white/40 dark:border-white/10 dark:bg-white/5">
+                <div className="flex items-center justify-between border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
+                  <span className="text-sm font-medium">Version {latestVersion.number}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {latestVersion.file_manifest.length} file
+                    {latestVersion.file_manifest.length !== 1 ? "s" : ""}
+                  </span>
+                </div>
+                <div className="divide-y divide-white/50 dark:divide-white/10">
+                  {latestVersion.file_manifest.map((file) => (
+                    <div
+                      key={file.path}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <FileText className="text-muted-foreground h-4 w-4 shrink-0" />
+                        <span className="truncate font-mono text-xs">{file.path}</span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="text-muted-foreground text-xs">
+                          {formatBytes(file.size)}
+                        </span>
+                        <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                          <a
+                            href={`/api/items/${item.id}/file?path=${encodeURIComponent(file.path)}`}
+                            download={file.path.split("/").pop()}
+                            aria-label={`Download ${file.path}`}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </a>
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-muted-foreground text-xs">
-                        {formatBytes(file.size)}
-                      </span>
-                      <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                        <a
-                          href={`/api/items/${item.id}/file?path=${encodeURIComponent(file.path)}`}
-                          download={file.path.split("/").pop()}
-                          aria-label={`Download ${file.path}`}
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </a>
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
           ) : (

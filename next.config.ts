@@ -16,6 +16,9 @@ const ContentSecurityPolicy = `
   .trim();
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/api/sites/*/export": ["./node_modules/tailwindcss/**/*"],
+  },
   async headers() {
     return [
       {
