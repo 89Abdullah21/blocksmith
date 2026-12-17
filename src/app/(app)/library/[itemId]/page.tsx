@@ -25,7 +25,9 @@ import { ItemActions } from "@/components/library/item-actions";
 import { ItemPreviewTab } from "@/components/preview/item-preview-tab";
 import { VersionHistory } from "@/components/library/version-history";
 import { BuilderReadyCheck } from "@/components/library/builder-ready-check";
+import { EditFileButton } from "@/components/library/edit-file-button";
 import { inlineLocalAssets } from "@/lib/preview/inline-assets";
+import { isEditableFilePath } from "@/lib/files/editable";
 import type { Item, ItemVersion, BlockJson } from "@/types/database";
 
 type ItemRow = Pick<
@@ -327,6 +329,15 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
                         <span className="text-muted-foreground text-xs">
                           {formatBytes(file.size)}
                         </span>
+                        {isEditableFilePath(file.path) && (
+                          <EditFileButton
+                            itemId={item.id}
+                            itemName={item.name}
+                            versionId={latestVersion.id}
+                            versionNumber={latestVersion.number}
+                            filePath={file.path}
+                          />
+                        )}
                         <Button asChild variant="ghost" size="icon" className="h-8 w-8">
                           <a
                             href={`/api/items/${item.id}/file?path=${encodeURIComponent(file.path)}`}

@@ -22,7 +22,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatRelativeTime } from "@/lib/utils";
 import { ItemPreviewTab } from "@/components/preview/item-preview-tab";
 import { CommunityItemActions } from "@/components/feed/community-item-actions";
+import { EditFileButton } from "@/components/library/edit-file-button";
 import { inlineLocalAssets } from "@/lib/preview/inline-assets";
+import { isEditableFilePath } from "@/lib/files/editable";
 import type { Item, ItemVersion, Profile, BlockJson } from "@/types/database";
 
 type ItemRow = Pick<
@@ -85,6 +87,8 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
 
   const item = rawItem as ItemRow | null;
   if (!item) notFound();
+
+  const isOwner = user?.id === item.owner_id;
 
   // Fetch author profile
   const { data: rawProfile } = await supabase
@@ -262,7 +266,7 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
                 isSaved={isSaved}
                 likeCount={item.like_count}
                 saveCount={item.save_count}
-                isOwner={user.id === item.owner_id}
+                isOwner={isOwner}
               />
             </div>
           )}
@@ -344,6 +348,15 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
                       <span className="text-muted-foreground text-xs">
                         {formatBytes(file.size)}
                       </span>
+                      {isOwner && isEditableFilePath(file.path) && (
+                        <EditFileButton
+                          itemId={item.id}
+                          itemName={item.name}
+                          versionId={latestVersion.id}
+                          versionNumber={latestVersion.number}
+                          filePath={file.path}
+                        />
+                      )}
                       <Button asChild variant="ghost" size="icon" className="h-8 w-8">
                         <a
                           href={`/api/items/${item.id}/file?path=${encodeURIComponent(file.path)}`}
