@@ -23,6 +23,7 @@ const saveFileSchema = editableFileSchema.extend({
 
 const saveCopySchema = saveFileSchema.extend({
   newName: z.string().trim().min(1, "A name is required.").max(LIMITS.MAX_NAME_LENGTH),
+  visibility: z.enum(["private", "public"]),
 });
 
 interface ItemRow {
@@ -54,6 +55,7 @@ interface LoadedEditContext {
   version: VersionRow;
   manifest: FileManifestEntry[];
   entry: FileManifestEntry;
+  isOwner: boolean;
 }
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -68,6 +70,7 @@ async function loadEditableContext(
   supabase: SupabaseServerClient,
   userId: string,
   data: { itemId: string; versionId: string; path: string },
+  options: { ownerOnly?: boolean } = {},
 ): Promise<{ context?: LoadedEditContext; error?: string }> {
   const { data: rawItem } = await supabase
     .from("items")
@@ -75,12 +78,22 @@ async function loadEditableContext(
       "id, owner_id, kind, slot, name, description, category_id, tags, technologies, visibility, license, current_version_id, is_builder_ready",
     )
     .eq("id", data.itemId)
-    .eq("owner_id", userId)
     .is("deleted_at", null)
     .maybeSingle();
 
   const item = rawItem as ItemRow | null;
   if (!item) return { error: "Template not found." };
+
+  const isOwner = item.owner_id === userId;
+  if (!isOwner && item.visibility === "private") {
+    return { error: "You do not have access to this template." };
+  }
+  if (options.ownerOnly && !isOwner) {
+    return {
+      error:
+        "Only the template owner can save changes to this template. Save your edits as a copy instead.",
+    };
+  }
 
   if (item.current_version_id !== data.versionId) {
     return {
@@ -105,7 +118,7 @@ async function loadEditableContext(
     return { error: "This file type cannot be edited as text." };
   }
 
-  return { context: { item, version, manifest, entry } };
+  return { context: { item, version, manifest, entry, isOwner } };
 }
 
 function buildEditedManifest(
@@ -283,7 +296,7 @@ export async function saveItemFileAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated." };
 
-  const loaded = await loadEditableContext(supabase, user.id, parsed.data);
+  const loaded = await loadEditableContext(supabase, user.id, parsed.data, { ownerOnly: true });
   if (!loaded.context) return { error: loaded.error ?? "Could not save file." };
   const { item, version, manifest, entry } = loaded.context;
 
@@ -372,8 +385,16 @@ export async function saveItemFileAsCopyAction(
   path: string,
   content: string,
   newName: string,
+  visibility: "private" | "public",
 ): Promise<{ newItemId?: string; error?: string }> {
-  const parsed = saveCopySchema.safeParse({ itemId, versionId, path, content, newName });
+  const parsed = saveCopySchema.safeParse({
+    itemId,
+    versionId,
+    path,
+    content,
+    newName,
+    visibility,
+  });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid copy request." };
   }
@@ -386,7 +407,7 @@ export async function saveItemFileAsCopyAction(
 
   const loaded = await loadEditableContext(supabase, user.id, parsed.data);
   if (!loaded.context) return { error: loaded.error ?? "Could not create copy." };
-  const { item, version, manifest, entry } = loaded.context;
+  const { item, version, manifest, entry, isOwner } = loaded.context;
 
   const bytes = new TextEncoder().encode(parsed.data.content);
   const built = buildEditedManifest(manifest, entry, bytes);
@@ -402,10 +423,10 @@ export async function saveItemFileAsCopyAction(
       slot: item.slot,
       name: parsed.data.newName,
       description: item.description,
-      category_id: item.category_id,
+      category_id: isOwner ? item.category_id : null,
       tags: item.tags,
       technologies: item.technologies,
-      visibility: "private",
+      visibility: parsed.data.visibility,
       license: item.license,
       forked_from_item_id: item.id,
       forked_from_version_id: version.id,
@@ -487,6 +508,7 @@ export async function saveItemFileAsCopyAction(
   revalidatePath(`/library/${itemId}`);
   revalidatePath("/explore");
   revalidatePath(`/explore/${itemId}`);
+  revalidatePath(`/explore/${newItemId}`);
   revalidatePath("/dashboard");
 
   return { newItemId };

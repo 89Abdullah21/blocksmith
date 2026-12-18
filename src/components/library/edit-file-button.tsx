@@ -16,6 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getLanguage } from "@/components/editor/code-viewer";
 import {
   getItemFileContentAction,
@@ -29,6 +36,7 @@ interface EditFileButtonProps {
   versionId: string;
   versionNumber: number;
   filePath: string;
+  isOwner: boolean;
 }
 
 interface EditorInstance {
@@ -42,6 +50,7 @@ export function EditFileButton({
   versionId,
   versionNumber,
   filePath,
+  isOwner,
 }: EditFileButtonProps) {
   const router = useRouter();
   const { resolvedTheme } = useTheme();
@@ -56,6 +65,7 @@ export function EditFileButton({
   const [saving, setSaving] = React.useState<"save" | "copy" | null>(null);
   const [showCopy, setShowCopy] = React.useState(false);
   const [copyName, setCopyName] = React.useState("");
+  const [copyVisibility, setCopyVisibility] = React.useState<"private" | "public">("private");
   const [editorReady, setEditorReady] = React.useState(false);
 
   const fileName = filePath.split("/").pop() ?? filePath;
@@ -76,6 +86,7 @@ export function EditFileButton({
     setShowCopy(false);
     setEditorReady(false);
     setCopyName(`${itemName} copy`.slice(0, 120));
+    setCopyVisibility("private");
 
     getItemFileContentAction(itemId, versionId, filePath)
       .then((result) => {
@@ -142,6 +153,7 @@ export function EditFileButton({
         filePath,
         content,
         name,
+        copyVisibility,
       );
       if (result.error || !result.newItemId) {
         setActionError(result.error ?? "Could not create the copy.");
@@ -282,6 +294,13 @@ export function EditFileButton({
               </div>
 
               <div className="border-t px-5 py-4">
+                {!isOwner && (
+                  <p className="text-muted-foreground mb-3 text-xs">
+                    This template belongs to another developer. You can edit the code, but saving
+                    creates a new copy in your library. The original template stays unchanged.
+                  </p>
+                )}
+
                 {actionError && (
                   <div className="bg-destructive/10 text-destructive mb-3 rounded-lg px-3 py-2 text-sm">
                     {actionError}
@@ -302,7 +321,23 @@ export function EditFileButton({
                         disabled={!!saving}
                         autoFocus
                         placeholder="My template copy"
+                        className="sm:flex-1"
                       />
+                      <Select
+                        value={copyVisibility}
+                        onValueChange={(value) =>
+                          setCopyVisibility(value as "private" | "public")
+                        }
+                        disabled={!!saving}
+                      >
+                        <SelectTrigger className="sm:w-32" aria-label="Copy visibility">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="private">Private</SelectItem>
+                          <SelectItem value="public">Public</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <Button
                         type="button"
                         className="gap-1.5 sm:shrink-0"
@@ -318,8 +353,8 @@ export function EditFileButton({
                       </Button>
                     </div>
                     <p className="text-muted-foreground mt-1.5 text-xs">
-                      A new private template will be created with this edited file and all other
-                      files. The original template stays unchanged.
+                      A new {copyVisibility} template will be created with this edited file and all
+                      other files. The original template stays unchanged.
                     </p>
                   </div>
                 )}
@@ -336,7 +371,7 @@ export function EditFileButton({
                   {!showCopy && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant={isOwner ? "outline" : "default"}
                       className="gap-1.5"
                       onClick={() => {
                         setShowCopy(true);
@@ -348,19 +383,21 @@ export function EditFileButton({
                       Save as copy…
                     </Button>
                   )}
-                  <Button
-                    type="button"
-                    className="gap-1.5"
-                    onClick={handleSave}
-                    disabled={!dirty || !!saving}
-                  >
-                    {saving === "save" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Save className="h-4 w-4" />
-                    )}
-                    {saving === "save" ? "Saving…" : "Save file"}
-                  </Button>
+                  {isOwner && (
+                    <Button
+                      type="button"
+                      className="gap-1.5"
+                      onClick={handleSave}
+                      disabled={!dirty || !!saving}
+                    >
+                      {saving === "save" ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Save className="h-4 w-4" />
+                      )}
+                      {saving === "save" ? "Saving…" : "Save file"}
+                    </Button>
+                  )}
                 </div>
               </div>
             </>

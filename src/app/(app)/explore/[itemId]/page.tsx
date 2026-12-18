@@ -348,13 +348,14 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
                       <span className="text-muted-foreground text-xs">
                         {formatBytes(file.size)}
                       </span>
-                      {isOwner && isEditableFilePath(file.path) && (
+                      {user && isEditableFilePath(file.path) && (
                         <EditFileButton
                           itemId={item.id}
                           itemName={item.name}
                           versionId={latestVersion.id}
                           versionNumber={latestVersion.number}
                           filePath={file.path}
+                          isOwner={isOwner}
                         />
                       )}
                       <Button asChild variant="ghost" size="icon" className="h-8 w-8">
