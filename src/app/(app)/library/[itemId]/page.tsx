@@ -91,8 +91,15 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
-export default async function ItemDetailPage({ params }: { params: Promise<{ itemId: string }> }) {
+export default async function ItemDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ itemId: string }>;
+  searchParams: Promise<{ version?: string; tab?: string }>;
+}) {
   const { itemId } = await params;
+  const { version: requestedVersionId, tab: requestedTab } = await searchParams;
   const supabase = await createClient();
 
   const {
@@ -122,6 +129,11 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
 
   const versions = (rawVersions ?? []) as VersionRow[];
   const latestVersion = versions[0] ?? null;
+  const viewedVersion =
+    (requestedVersionId && versions.find((version) => version.id === requestedVersionId)) ||
+    latestVersion;
+  const isViewingOlderVersion =
+    viewedVersion != null && latestVersion != null && viewedVersion.id !== latestVersion.id;
 
   const { data: rawFav } = await supabase
     .from("favorites")
@@ -136,33 +148,33 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
   // Fetch HTML content for preview (from storage)
   let previewHtml: string | null = null;
   let previewBlockJson: BlockJson | null = null;
-  if (latestVersion) {
-    const htmlEntry = latestVersion.file_manifest.find(
+  if (viewedVersion) {
+    const htmlEntry = viewedVersion.file_manifest.find(
       (file) => file.path === "block.html" || file.path === "index.html",
     );
     if (htmlEntry) {
       const { data: htmlFile } = await supabase.storage
         .from("item-files")
-        .download(`${latestVersion.storage_prefix}/${htmlEntry.path}`);
+        .download(`${viewedVersion.storage_prefix}/${htmlEntry.path}`);
       if (htmlFile) {
         previewHtml = await inlineLocalAssets({
           html: await htmlFile.text(),
           entryPath: htmlEntry.path,
-          manifest: latestVersion.file_manifest,
+          manifest: viewedVersion.file_manifest,
           load: async (path) => {
             const { data } = await supabase.storage
               .from("item-files")
-              .download(`${latestVersion.storage_prefix}/${path}`);
+              .download(`${viewedVersion.storage_prefix}/${path}`);
             return data ?? null;
           },
         });
       }
     }
-    const jsonEntry = latestVersion.file_manifest.find((file) => file.path === "block.json");
+    const jsonEntry = viewedVersion.file_manifest.find((file) => file.path === "block.json");
     if (jsonEntry) {
       const { data: jsonFile } = await supabase.storage
         .from("item-files")
-        .download(`${latestVersion.storage_prefix}/${jsonEntry.path}`);
+        .download(`${viewedVersion.storage_prefix}/${jsonEntry.path}`);
       if (jsonFile) {
         try {
           previewBlockJson = JSON.parse(await jsonFile.text()) as BlockJson;
@@ -172,6 +184,10 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
       }
     }
   }
+
+  const validTabs = ["preview", "files", "versions", "meta"] as const;
+  const tabParam = validTabs.find((tab) => tab === requestedTab) ?? null;
+  const activeTab = tabParam === "preview" && !previewHtml ? "files" : (tabParam ?? (previewHtml ? "preview" : "files"));
 
   return (
     <div className="space-y-5">
@@ -276,7 +292,11 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
       </section>
 
       {/* Tabs */}
-      <Tabs defaultValue={previewHtml ? "preview" : "files"} className="space-y-4">
+      <Tabs
+        key={`${viewedVersion?.id ?? "latest"}:${activeTab}`}
+        defaultValue={activeTab}
+        className="space-y-4"
+      >
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
           <TabsList className="w-max min-w-full sm:min-w-0">
             {previewHtml && <TabsTrigger value="preview">Preview</TabsTrigger>}
@@ -295,18 +315,33 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
         )}
 
         <TabsContent value="files" className="mt-0">
-          {latestVersion ? (
+          {viewedVersion ? (
             <div className="overflow-hidden rounded-2xl border border-white/60 bg-white/40 dark:border-white/10 dark:bg-white/5">
+              {isViewingOlderVersion && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs">
+                  <span className="text-amber-700 dark:text-amber-300">
+                    You are viewing version {viewedVersion.number}, not the current version.
+                  </span>
+                  <Button asChild variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
+                    <Link href={`/library/${item.id}`}>Back to current version</Link>
+                  </Button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/50 px-4 py-2.5 dark:border-white/10 dark:bg-white/5">
-                <span className="text-sm font-medium">Version {latestVersion.number}</span>
+                <span className="text-sm font-medium">
+                  Version {viewedVersion.number}
+                  {isViewingOlderVersion && (
+                    <span className="text-muted-foreground ml-1.5 font-normal">(older)</span>
+                  )}
+                </span>
                 <div className="flex items-center gap-2.5">
                   <span className="text-muted-foreground text-xs">
-                    {latestVersion.file_manifest.length} file
-                    {latestVersion.file_manifest.length !== 1 ? "s" : ""}
+                    {viewedVersion.file_manifest.length} file
+                    {viewedVersion.file_manifest.length !== 1 ? "s" : ""}
                   </span>
                   <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
                     <a
-                      href={`/api/items/${item.id}/zip?versionId=${encodeURIComponent(latestVersion.id)}`}
+                      href={`/api/items/${item.id}/zip?versionId=${encodeURIComponent(viewedVersion.id)}`}
                       download
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -316,7 +351,7 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
                 </div>
               </div>
                 <div className="divide-y divide-white/50 dark:divide-white/10">
-                  {latestVersion.file_manifest.map((file) => (
+                  {viewedVersion.file_manifest.map((file) => (
                     <div
                       key={file.path}
                       className="flex items-center justify-between gap-3 px-4 py-3"
@@ -329,12 +364,12 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
                         <span className="text-muted-foreground text-xs">
                           {formatBytes(file.size)}
                         </span>
-                        {isEditableFilePath(file.path) && (
+                        {!isViewingOlderVersion && isEditableFilePath(file.path) && (
                           <EditFileButton
                             itemId={item.id}
                             itemName={item.name}
-                            versionId={latestVersion.id}
-                            versionNumber={latestVersion.number}
+                            versionId={viewedVersion.id}
+                            versionNumber={viewedVersion.number}
                             filePath={file.path}
                             isOwner={isOwner}
                           />
@@ -383,8 +418,12 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ ite
               fileCount: version.file_manifest.length,
               createdAt: version.created_at,
               isCurrent: version.id === item.current_version_id,
+              hasPreview: version.file_manifest.some(
+                (file) => file.path === "block.html" || file.path === "index.html",
+              ),
             }))}
             currentVersionId={item.current_version_id}
+            viewedVersionId={viewedVersion?.id}
             isOwner={isOwner}
           />
         </TabsContent>

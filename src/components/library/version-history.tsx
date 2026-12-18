@@ -16,16 +16,23 @@ interface Version {
   fileCount: number;
   createdAt: string;
   isCurrent: boolean;
+  hasPreview: boolean;
 }
 
 interface VersionHistoryProps {
   itemId: string;
   versions: Version[];
   currentVersionId?: string | null;
+  viewedVersionId?: string | null;
   isOwner: boolean;
 }
 
-export function VersionHistory({ itemId, versions, isOwner }: VersionHistoryProps) {
+export function VersionHistory({
+  itemId,
+  versions,
+  viewedVersionId,
+  isOwner,
+}: VersionHistoryProps) {
   const router = useRouter();
   const [restoring, setRestoring] = React.useState<string | null>(null);
 
@@ -68,6 +75,9 @@ export function VersionHistory({ itemId, versions, isOwner }: VersionHistoryProp
               {v.isCurrent && (
                 <Badge variant="success" className="text-[10px]">Current</Badge>
               )}
+              {viewedVersionId === v.id && !v.isCurrent && (
+                <Badge variant="secondary" className="text-[10px]">Viewing</Badge>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {formatRelativeTime(v.createdAt)} · {v.fileCount} file{v.fileCount !== 1 ? "s" : ""}
@@ -78,7 +88,14 @@ export function VersionHistory({ itemId, versions, isOwner }: VersionHistoryProp
               variant="ghost"
               size="sm"
               className="h-7 gap-1 px-2 text-xs"
-              onClick={() => router.push(`/library/${itemId}?version=${v.id}`)}
+              onClick={() => {
+                const preview = v.hasPreview ? "preview" : "files";
+                router.push(
+                  v.isCurrent
+                    ? `/library/${itemId}?tab=${preview}`
+                    : `/library/${itemId}?version=${v.id}&tab=${preview}`,
+                );
+              }}
             >
               <Eye className="h-3.5 w-3.5" />
               View
