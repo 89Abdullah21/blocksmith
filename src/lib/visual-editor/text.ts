@@ -30,6 +30,12 @@ function sanitizeTextRules(
   return { rules };
 }
 
+export function sanitizeVisualTextRules(
+  input: unknown,
+): { rules: VisualTextRule[] } | { error: string } {
+  return sanitizeTextRules(input);
+}
+
 function isVisualTextAttributes(attrs: string): boolean {
   return /(?:^|\s)data-bs-visual-text(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?(?=\s|$)/i.test(attrs);
 }
@@ -372,7 +378,7 @@ function parseHtml(html: string): ParsedDocument {
 }
 
 interface SelectorSegment {
-  type: "body" | "id" | "tag";
+  type: "scope" | "body" | "id" | "tag";
   id?: string;
   tag?: string;
   index?: number | null;
@@ -401,6 +407,10 @@ function parseSelector(selector: string): SelectorSegment[] | null {
   if (parts.length === 0) return null;
   const segments: SelectorSegment[] = [];
   for (const part of parts) {
+    if (part === ":scope") {
+      segments.push({ type: "scope" });
+      continue;
+    }
     if (part === "body") {
       segments.push({ type: "body" });
       continue;
@@ -421,6 +431,7 @@ function parseSelector(selector: string): SelectorSegment[] | null {
 }
 
 function matchesSegment(element: ParsedElement, segment: SelectorSegment): boolean {
+  if (segment.type === "scope") return element.tag === "#root";
   if (segment.type === "id") return element.id === segment.id;
   if (segment.type === "tag") {
     if (element.tag !== segment.tag) return false;
@@ -438,7 +449,9 @@ function findElement(
   const first = segments[0]!;
   let current: ParsedElement[] = [];
 
-  if (first.type === "body") {
+  if (first.type === "scope") {
+    current = [parsed.root];
+  } else if (first.type === "body") {
     const body = parsed.all.find((element) => element.tag === "body");
     current = [body ?? parsed.root];
   } else if (first.type === "id") {

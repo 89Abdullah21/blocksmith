@@ -328,3 +328,92 @@ describe("visual editor text overrides", () => {
     expect(rendered).not.toContain("Original title");
   });
 });
+
+describe("site-scoped visual overrides", () => {
+  const sectionSelector = ":scope > section:nth-of-type(1) > a:nth-of-type(1)";
+
+  it("applies style and text edits scoped to one site section", () => {
+    const rendered = renderResolvedSection({
+      id: "section-0",
+      html: '<section class="hero"><h1>Original title</h1><a class="btn">Old CTA</a></section>',
+      blockJson: null,
+      content: {},
+      hidden: false,
+      visual: {
+        styles: [
+          {
+            selector: sectionSelector,
+            styles: {
+              "background-color": "#123456",
+              "border-radius": "8px",
+            },
+          },
+        ],
+        texts: [{ selector: sectionSelector, text: "Start now" }],
+      },
+    });
+
+    expect(rendered).toContain('<section class="hero" data-bs-section="section-0">');
+    expect(rendered).toContain('<a class="btn">Start now</a>');
+    expect(rendered).not.toContain("Old CTA");
+    expect(rendered).toContain('<style data-bs-site-visual="1">');
+    expect(rendered).toContain('[data-bs-section="section-0"] > a:nth-of-type(1)');
+    expect(rendered).toContain("background-color: #123456 !important;");
+    expect(rendered).toContain("border-radius: 8px !important;");
+    expect(rendered).not.toContain(":scope");
+  });
+
+  it("scopes template-saved visual overrides alongside site edits", () => {
+    const templateWithStyles = applyVisualOverrides(
+      '<section class="hero"><a class="btn">Old CTA</a></section>',
+      [
+        {
+          selector: "body > section:nth-of-type(1) > a:nth-of-type(1)",
+          styles: {
+            color: "#111111",
+            "background-color": "#aaaaaa",
+          },
+        },
+      ],
+    );
+    if (!("html" in templateWithStyles)) throw new Error("unexpected error");
+
+    const rendered = renderResolvedSection({
+      id: "section-0",
+      html: templateWithStyles.html,
+      blockJson: null,
+      content: {},
+      hidden: false,
+      visual: {
+        styles: [
+          {
+            selector: sectionSelector,
+            styles: { "background-color": "#bbbbbb" },
+          },
+        ],
+        texts: [{ selector: sectionSelector, text: "Site CTA" }],
+      },
+    });
+
+    const css = rendered.match(/<style data-bs-site-visual="1">([\s\S]*?)<\/style>/)?.[1] ?? "";
+    expect(css).not.toContain("body >");
+    expect(css).toContain('[data-bs-section="section-0"]');
+    expect(css).toContain("color: #111111 !important;");
+    expect(css.indexOf("#bbbbbb")).toBeGreaterThan(css.indexOf("#aaaaaa"));
+    expect(rendered).toContain('<a class="btn">Site CTA</a>');
+    expect(rendered).not.toContain('data-bs-visual="1"');
+  });
+
+  it("does not alter a section that has no site visuals", () => {
+    const input = '<section class="hero"><a class="btn">Old CTA</a></section>';
+    const rendered = renderResolvedSection({
+      id: "section-0",
+      html: input,
+      blockJson: null,
+      content: {},
+      hidden: false,
+    });
+    expect(rendered).toBe(input);
+    expect(rendered).not.toContain("data-bs-section");
+  });
+});

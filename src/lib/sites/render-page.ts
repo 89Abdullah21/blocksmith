@@ -1,7 +1,21 @@
 import Mustache from "mustache";
 import { sanitizeUrl } from "@/lib/blocks/sanitize";
 import { themeToVars } from "@/lib/blocks/render";
-import { applyStoredVisualTextOverrides } from "@/lib/visual-editor/text";
+import {
+  buildVisualCss,
+  extractVisualOverrides,
+  sanitizeVisualStyleRules,
+  scopeSelectorToElement,
+  sectionRootSelector,
+  stripVisualStyleBlocks,
+} from "@/lib/visual-editor/css";
+import {
+  applyStoredVisualTextOverrides,
+  applyVisualTextRules,
+  sanitizeVisualTextRules,
+} from "@/lib/visual-editor/text";
+import type { VisualStyleRule } from "@/lib/visual-editor/types";
+import { normalizeSiteVisualOverrides } from "@/lib/sites/visual";
 import type { SiteTheme, SiteSection, BlockField, BlockJson } from "@/types/database";
 import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
@@ -51,6 +65,122 @@ export interface ResolvedSection {
   hidden: boolean;
   /** Raw fragments are inserted verbatim instead of being Mustache-rendered. */
   raw?: boolean;
+  /** Site-scoped visual style and text edits for this section. */
+  visual?: SiteSection["visual"];
+}
+
+const NON_CONTENT_ROOT_TAGS = new Set([
+  "style",
+  "script",
+  "noscript",
+  "template",
+  "link",
+  "meta",
+  "base",
+  "title",
+  "html",
+  "head",
+  "body",
+]);
+
+function findHtmlTagEnd(html: string, start: number): number {
+  let quote: string | null = null;
+  for (let i = start + 1; i < html.length; i += 1) {
+    const ch = html[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Find the first real content element of a rendered section and add a unique
+ * marker attribute so visual style rules can be scoped to this section in both
+ * previews and exports.
+ */
+function markSectionRoot(
+  html: string,
+  sectionId: string,
+): { html: string; found: boolean; rootId?: string } {
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) break;
+
+    if (html.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4);
+      i = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    if (html.startsWith("<!", lt) || html.startsWith("<?", lt)) {
+      const end = html.indexOf(">", lt + 2);
+      i = end === -1 ? html.length : end + 1;
+      continue;
+    }
+
+    const isClosing = html[lt + 1] === "/";
+    const tagStart = lt + (isClosing ? 2 : 1);
+    const nameMatch = html.slice(tagStart, tagStart + 80).match(/^\s*([a-zA-Z][^\s/>]*)/);
+    if (!nameMatch) {
+      i = lt + 1;
+      continue;
+    }
+    const tag = nameMatch[1]!.toLowerCase();
+    const tagEnd = findHtmlTagEnd(html, lt);
+    if (tagEnd < 0) break;
+    const nextIndex = tagEnd + 1;
+
+    if (isClosing) {
+      i = nextIndex;
+      continue;
+    }
+
+    const rawAttrs = html.slice(tagStart + nameMatch[0].length, tagEnd);
+    const selfClosing = /\/\s*$/.test(rawAttrs);
+
+    if (NON_CONTENT_ROOT_TAGS.has(tag)) {
+      if (selfClosing || !["style", "script", "noscript", "template"].includes(tag)) {
+        i = nextIndex;
+        continue;
+      }
+      const closeRe = new RegExp(`</${tag}\\b`, "gi");
+      closeRe.lastIndex = nextIndex;
+      const closeMatch = closeRe.exec(html);
+      if (!closeMatch) return { html, found: false };
+      const closeEnd = html.indexOf(">", closeMatch.index);
+      i = closeEnd === -1 ? html.length : closeEnd + 1;
+      continue;
+    }
+
+    const attrs = selfClosing ? rawAttrs.replace(/\/\s*$/, "") : rawAttrs;
+    const idMatch = attrs.match(
+      /\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i,
+    );
+    const rootId = idMatch?.[1] ?? idMatch?.[2] ?? idMatch?.[3] ?? "";
+    if (/(?:^|\s)data-bs-section(?=\s|=|$)/i.test(rawAttrs)) {
+      return { html, found: true, rootId };
+    }
+
+    const escapedId = sectionId
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;");
+    const attrChunk = ` data-bs-section="${escapedId}"`;
+    const markedAttrs = selfClosing
+      ? rawAttrs.replace(/\/\s*$/, `${attrChunk} />`)
+      : `${rawAttrs}${attrChunk}`;
+    return {
+      html: `${html.slice(0, tagStart + nameMatch[0].length)}${markedAttrs}${html.slice(tagEnd)}`,
+      found: true,
+      rootId,
+    };
+  }
+  return { html, found: false };
 }
 
 export interface SiteFragmentMap {
@@ -66,7 +196,42 @@ export function renderResolvedSection(section: ResolvedSection): string {
   }
   const data = sanitizeContent({ ...defaults, ...section.content }, fields);
   const rendered = section.raw ? section.html : Mustache.render(section.html, data);
-  return applyStoredVisualTextOverrides(rendered);
+  let html = applyStoredVisualTextOverrides(rendered);
+
+  // Site-scoped text edits are applied on top of any edits saved in the template.
+  const siteTexts = sanitizeVisualTextRules(section.visual?.texts ?? []);
+  if ("rules" in siteTexts && siteTexts.rules.length > 0) {
+    html = applyVisualTextRules(html, siteTexts.rules);
+  }
+
+  // Scope both the template's saved visual styles and the site section edits to
+  // a marker on the section root so they match when composed into a site.
+  const templateStyles = extractVisualOverrides(html);
+  const siteStylesResult = sanitizeVisualStyleRules(section.visual?.styles ?? []);
+  const siteStyles = "rules" in siteStylesResult ? siteStylesResult.rules : [];
+  if (templateStyles.length > 0 || siteStyles.length > 0) {
+    const marked = markSectionRoot(html, section.id);
+    if (marked.found) {
+      const base = templateStyles.length > 0 ? stripVisualStyleBlocks(marked.html) : marked.html;
+      const rootSelector = sectionRootSelector(section.id);
+      const scopedRules: VisualStyleRule[] = [];
+      for (const rule of [...templateStyles, ...siteStyles]) {
+        const selector = scopeSelectorToElement(rule.selector, rootSelector);
+        if (!selector) continue;
+        const existing = scopedRules.find((item) => item.selector === selector);
+        if (existing) existing.styles = { ...existing.styles, ...rule.styles };
+        else scopedRules.push({ selector, styles: { ...rule.styles } });
+      }
+      const css = buildVisualCss(scopedRules);
+      if (css) {
+        html = `${base}\n<style data-bs-site-visual="1">\n${css}\n</style>`;
+      } else if (templateStyles.length > 0) {
+        html = base;
+      }
+    }
+  }
+
+  return html;
 }
 
 const PREVIEW_BRIDGE = `
@@ -159,6 +324,7 @@ export function resolveSiteSections(
   fragments: SiteFragmentMap = {},
 ): ResolvedSection[] {
   return sections.map((s) => {
+    const visual = normalizeSiteVisualOverrides(s.visual);
     // Try to resolve from starter blocks
     if (s.versionId.startsWith("starter:")) {
       const slug = s.versionId.replace("starter:", "");
@@ -170,6 +336,7 @@ export function resolveSiteSections(
           blockJson: starter.blockJson,
           content: s.content as Record<string, unknown>,
           hidden: s.hidden,
+          visual,
         };
       }
     }
@@ -184,6 +351,7 @@ export function resolveSiteSections(
         content: s.content as Record<string, unknown>,
         hidden: s.hidden,
         raw: !fragment.blockJson || fragment.blockJson.fields.length === 0,
+        visual,
       };
     }
 
@@ -194,6 +362,7 @@ export function resolveSiteSections(
       content: s.content as Record<string, unknown>,
       hidden: s.hidden,
       raw: true,
+      visual,
     };
   });
 }

@@ -30,7 +30,9 @@ function buildBridgeScript(): string {
     if (liveStyle && liveStyle.isConnected) return liveStyle;
     liveStyle = document.createElement("style");
     liveStyle.setAttribute("data-bs-visual-live", "1");
-    (document.head || document.documentElement).appendChild(liveStyle);
+    // Append to the body so live preview edits come after any baked site
+    // section styles (which are rendered inside the body) and win the cascade.
+    (document.body || document.head || document.documentElement).appendChild(liveStyle);
     return liveStyle;
   }
 
@@ -65,8 +67,35 @@ function buildBridgeScript(): string {
     return tag;
   }
 
+  function scopeFor(el) {
+    if (!el || typeof el.closest !== "function") return null;
+    return el.closest("[data-section-id]");
+  }
+
+  function tagIndexFor(el) {
+    var index = 1;
+    var sibling = el.previousElementSibling;
+    while (sibling) {
+      if (sibling.tagName === el.tagName) index++;
+      sibling = sibling.previousElementSibling;
+    }
+    return index;
+  }
+
   function selectorFor(el) {
     if (!el || el.nodeType !== 1) return "";
+    var scope = scopeFor(el);
+    if (scope) {
+      var scopedParts = [];
+      var scopedCur = el;
+      while (scopedCur && scopedCur !== scope && scopedCur.nodeType === 1) {
+        var scopedTag = scopedCur.tagName.toLowerCase();
+        scopedParts.unshift(scopedTag + ":nth-of-type(" + tagIndexFor(scopedCur) + ")");
+        scopedCur = scopedCur.parentElement;
+      }
+      if (scopedParts.length === 0) return ":scope";
+      return ":scope > " + scopedParts.join(" > ");
+    }
     var parts = [];
     var cur = el;
     while (cur && cur.nodeType === 1) {
@@ -183,9 +212,11 @@ function buildBridgeScript(): string {
       computed[prop] = computedStyle.getPropertyValue(prop);
     }
     var ancestors = [];
+    var scope = scopeFor(el);
     var parent = el.parentElement;
     while (
       parent &&
+      parent !== scope &&
       parent.tagName.toLowerCase() !== "html" &&
       parent.tagName.toLowerCase() !== "body" &&
       ancestors.length < 8
@@ -197,8 +228,10 @@ function buildBridgeScript(): string {
       });
       parent = parent.parentElement;
     }
+    var sectionId = scope ? String(scope.getAttribute("data-section-id") || "") : "";
     return {
       selector: selectorFor(el),
+      sectionId: sectionId || undefined,
       tag: el.tagName.toLowerCase(),
       kind: detectKind(el),
       label: describe(el),
@@ -343,11 +376,11 @@ function buildBridgeScript(): string {
     }
   }
 
-  function applyOverrides(overrides) {
+  function applyOverrides(overrides, keepStored) {
     var saved = document.querySelectorAll("style[data-bs-visual]");
     for (var i = 0; i < saved.length; i++) {
       try {
-        saved[i].disabled = true;
+        saved[i].disabled = !keepStored;
       } catch (error) {}
     }
     var rules = Array.isArray(overrides) ? overrides : [];
@@ -408,6 +441,35 @@ function buildBridgeScript(): string {
     if (active && selectedEl) postSelection();
   });
 
+  function elementForSelector(selector, sectionId) {
+    if (typeof selector !== "string") return null;
+    try {
+      if (sectionId) {
+        var wantedId = String(sectionId);
+        var wrapper = null;
+        var wrappers = document.querySelectorAll("[data-section-id]");
+        for (var wi = 0; wi < wrappers.length; wi++) {
+          if (wrappers[wi].getAttribute("data-section-id") === wantedId) {
+            wrapper = wrappers[wi];
+            break;
+          }
+        }
+        if (!wrapper) return null;
+        if (selector === ":scope") return wrapper;
+        if (selector.indexOf(":scope > ") === 0) {
+          return wrapper.querySelector(selector.slice(":scope > ".length));
+        }
+        if (selector.indexOf(":scope ") === 0) {
+          return wrapper.querySelector(selector.slice(":scope ".length));
+        }
+        return wrapper.querySelector(selector);
+      }
+      return document.querySelector(selector);
+    } catch (error) {
+      return null;
+    }
+  }
+
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
     var data = event.data;
@@ -415,14 +477,11 @@ function buildBridgeScript(): string {
     if (data.type === "set-active") {
       setActive(data.active);
     } else if (data.type === "set-overrides") {
-      applyOverrides(data.overrides);
+      applyOverrides(data.overrides, data.keepStored === true);
     } else if (data.type === "set-text-overrides") {
       applyTextRules(data.texts);
-    } else if (data.type === "select-selector" && typeof data.selector === "string") {
-      var el = null;
-      try {
-        el = document.querySelector(data.selector);
-      } catch (error) {}
+    } else if (data.type === "select-selector") {
+      var el = elementForSelector(data.selector, data.sectionId);
       if (el) {
         setActive(true);
         selectElement(el);
