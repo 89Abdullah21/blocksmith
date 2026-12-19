@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
+import { invalidateProfileCacheAction } from "@/app/actions/profile";
 
 const profileSchema = z.object({
   username: z
@@ -102,6 +103,8 @@ export default function SettingsPage() {
         ? "That username is already taken"
         : error.message);
     } else {
+      // Refresh the cached public profile page (old and new username).
+      await invalidateProfileCacheAction(profile?.username ?? null);
       toast.success("Profile updated");
       router.refresh();
     }

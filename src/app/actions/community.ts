@@ -5,7 +5,8 @@ import { z } from "zod";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type { ItemVersion, FileManifestEntry } from "@/types/database";
 import { validateBlock } from "@/lib/blocks/validate";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { rateLimitUser } from "@/lib/rate-limit";
+import { cacheKeys, invalidate, invalidatePublicItem } from "@/lib/cache";
 import { notifyItemOwner } from "@/lib/notifications";
 
 const publishSchema = z.object({
@@ -26,7 +27,7 @@ export async function publishItemAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
-  const rateLimit = await checkRateLimit({ action: "publish", userId: user.id, maxPerHour: 10 });
+  const rateLimit = await rateLimitUser("publish", user.id, 10);
   if (!rateLimit.allowed) return { error: "Too many publishes — please wait before trying again." };
 
   const parsed = publishSchema.safeParse({
@@ -110,6 +111,7 @@ export async function publishItemAction(
     .eq("owner_id", user.id);
 
   if (error) return { error: error.message };
+  await invalidatePublicItem(itemId, user.id);
   revalidatePath(`/library/${itemId}`);
   revalidatePath("/explore");
   return { warnings };
@@ -125,6 +127,9 @@ export async function likeItemAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
+  const rateLimit = await rateLimitUser("like", user.id, 100);
+  if (!rateLimit.allowed) return { error: "Too many likes — please wait before trying again." };
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
   if (isLiked) {
@@ -135,6 +140,9 @@ export async function likeItemAction(
       await notifyItemOwner({ actorId: user.id, itemId, type: "like" });
     }
   }
+  // like_count is part of the cached item detail. Feed/profile lists also show
+  // counts but rely on their short TTL rather than a SCAN on every like.
+  await invalidate(cacheKeys.publicItem(itemId));
   revalidatePath(`/explore/${itemId}`);
   return {};
 }
@@ -149,6 +157,9 @@ export async function saveItemAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
+  const rateLimit = await rateLimitUser("save", user.id, 100);
+  if (!rateLimit.allowed) return { error: "Too many saves — please wait before trying again." };
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
   const { error } = await sb
@@ -157,6 +168,8 @@ export async function saveItemAction(
 
   if (error) return { error: error.message };
   await notifyItemOwner({ actorId: user.id, itemId, type: "save" });
+  // save_count is part of the cached item detail (see likeItemAction).
+  await invalidate(cacheKeys.publicItem(itemId));
   revalidatePath(`/explore/${itemId}`);
   revalidatePath("/library");
   return {};
@@ -170,6 +183,9 @@ export async function forkItemAction(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+
+  const rateLimit = await rateLimitUser("fork", user.id, 20);
+  if (!rateLimit.allowed) return { error: "Too many forks — please wait before trying again." };
 
   // Get original item
   const { data: rawItem } = await supabase
@@ -279,7 +295,7 @@ export async function reportItemAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
-  const rateLimit = await checkRateLimit({ action: "report", userId: user.id, maxPerHour: 20 });
+  const rateLimit = await rateLimitUser("report", user.id, 20);
   if (!rateLimit.allowed) return { error: "Too many reports — please wait before trying again." };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

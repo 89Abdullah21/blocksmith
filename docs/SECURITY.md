@@ -75,11 +75,39 @@ Anything else is rejected.
 
 ### 7. Rate limiting
 
-Simple per-user, per-action hourly limits stored in the `rate_limits` table:
-- Uploads: 20/hour
-- Publishes: 10/hour
-- Likes: 100/hour
-- Reports: 20/hour
+Implemented in `src/lib/rate-limit.ts`. All limits use 1-hour fixed windows.
+
+| Action                | Limit                                | Key                  | Where                                                |
+| --------------------- | ------------------------------------ | -------------------- | ---------------------------------------------------- |
+| Publish               | 10/hour                              | user                 | `publishItemAction`                                  |
+| Report                | 20/hour                              | user                 | `reportItemAction`                                   |
+| Like                  | 100/hour                             | user                 | `likeItemAction`                                     |
+| Save                  | 100/hour                             | user                 | `saveItemAction`                                     |
+| Fork                  | 20/hour                              | user                 | `forkItemAction`                                     |
+| Upload (new item)     | 20/hour                              | user                 | `createItemAction`                                   |
+| New version / copy    | 20/hour                              | user                 | file + visual edits, "save as copy", restore version |
+| Template ZIP download | 30/hour signed in, 15/hour anonymous | user, else client IP | `GET /api/items/[itemId]/zip`                        |
+| Site export           | 10/hour                              | user                 | `POST /api/sites/[siteId]/export`                    |
+
+Server actions return a friendly error ("Too many … — please wait before trying again.").
+API routes return `429` with a `Retry-After` header (seconds until the window resets).
+
+**Backends**
+
+1. **Redis (primary, optional).** When `REDIS_URL` is set, each limit is a fixed-window
+   counter: `INCR` + `EXPIRE` in a `MULTI` on `rl:{action}:{key}:{windowBucket}`. Use an
+   Upstash `rediss://` (TLS) URL in production.
+2. **Postgres (fallback).** Without Redis, or if a Redis command fails, user-keyed limits call
+   `public.check_rate_limit(p_action, p_max)` (migration `007_rate_limit_fix.sql`). The function
+   is `SECURITY DEFINER`, takes the user from `auth.uid()` (callers cannot spend another user's
+   quota), and upserts a counter row in `rate_limits` for the current hour. Only the
+   `authenticated` role may execute it, and clients cannot write `rate_limits` rows directly.
+   If the rpc fails, the request is **denied** (fail closed).
+3. **IP-keyed limits without Redis** (anonymous ZIP downloads) are **allowed** with a logged
+   warning, because there is no per-user row to count against.
+
+The client IP is the first `X-Forwarded-For` entry, then `X-Real-IP`. On Vercel these are set by
+the platform; behind another proxy, make sure it overwrites client-supplied values.
 
 ### 8. Security headers
 

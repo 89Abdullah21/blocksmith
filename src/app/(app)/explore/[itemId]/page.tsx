@@ -15,7 +15,8 @@ import {
   Tag,
   Code2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
+import { cached, cacheKeys } from "@/lib/cache";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -54,6 +55,50 @@ type VersionRow = Pick<
 >;
 type ProfileRow = Pick<Profile, "username" | "display_name" | "avatar_url">;
 
+type PublicItemDetail = { item: ItemRow; author: ProfileRow | null; versions: VersionRow[] };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function loadPublicItemDetail(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  itemId: string,
+): Promise<PublicItemDetail | null> {
+  const { data: rawItem } = await supabase
+    .from("items")
+    .select(
+      "id, name, description, kind, slot, tags, technologies, is_builder_ready, save_count, like_count, owner_id, current_version_id, license, updated_at",
+    )
+    .eq("id", itemId)
+    .eq("visibility", "public")
+    .is("deleted_at", null)
+    .single();
+
+  const item = rawItem as ItemRow | null;
+  if (!item) return null;
+
+  const [{ data: rawProfile }, { data: rawVersions }] = await Promise.all([
+    // Author profile
+    supabase
+      .from("profiles")
+      .select("username, display_name, avatar_url")
+      .eq("id", item.owner_id)
+      .single(),
+    // Latest versions
+    supabase
+      .from("item_versions")
+      .select("id, number, file_manifest, storage_prefix, created_at")
+      .eq("item_id", itemId)
+      .order("number", { ascending: false })
+      .limit(10),
+  ]);
+
+  return {
+    item,
+    author: rawProfile as ProfileRow | null,
+    versions: (rawVersions ?? []) as VersionRow[],
+  };
+}
+
 function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`;
   return `${(size / 1024).toFixed(1)} KB`;
@@ -74,44 +119,23 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
   const { itemId } = await params;
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
 
-  const { data: rawItem } = await supabase
-    .from("items")
-    .select(
-      "id, name, description, kind, slot, tags, technologies, is_builder_ready, save_count, like_count, owner_id, current_version_id, license, updated_at",
-    )
-    .eq("id", itemId)
-    .eq("visibility", "public")
-    .is("deleted_at", null)
-    .single();
+  // Public item data is cached for 120s. Safe to share: the loader only
+  // returns items whose visibility is "public" (never private/unlisted) and
+  // selects no per-user fields. Not-found results are not cached. Publish,
+  // delete, new-version, like and save actions invalidate this key.
+  const detail = UUID_RE.test(itemId)
+    ? await cached(cacheKeys.publicItem(itemId), 120, () => loadPublicItemDetail(supabase, itemId))
+    : null;
+  if (!detail) notFound();
 
-  const item = rawItem as ItemRow | null;
-  if (!item) notFound();
+  const { item, author, versions } = detail;
+  const latestVersion = versions[0] ?? null;
 
   const isOwner = user?.id === item.owner_id;
 
-  // Fetch author profile
-  const { data: rawProfile } = await supabase
-    .from("profiles")
-    .select("username, display_name, avatar_url")
-    .eq("id", item.owner_id)
-    .single();
-  const author = rawProfile as ProfileRow | null;
-
-  // Fetch latest version
-  const { data: rawVersions } = await supabase
-    .from("item_versions")
-    .select("id, number, file_manifest, storage_prefix, created_at")
-    .eq("item_id", itemId)
-    .order("number", { ascending: false })
-    .limit(10);
-  const versions = (rawVersions ?? []) as VersionRow[];
-  const latestVersion = versions[0] ?? null;
-
-  // Check if current user liked/saved this item
+  // Per-user state: never cached. Check if current user liked/saved this item
   let isLiked = false;
   let isSaved = false;
   if (user) {

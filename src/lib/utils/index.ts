@@ -1,4 +1,5 @@
 export { cn } from "./cn";
+export { safeRedirectPath } from "./redirect";
 
 export function formatRelativeTime(date: string | Date): string {
   const d = typeof date === "string" ? new Date(date) : date;

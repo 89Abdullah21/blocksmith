@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Bell, Inbox, ArrowRight } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { NotificationList } from "@/components/notifications/notification-list";
 import type { NotificationView } from "@/components/notifications/notification-list";
@@ -81,9 +81,7 @@ async function getNotifications(userId: string) {
 
 export default async function NotificationsPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) redirect("/login");
 
   const { notifications, error } = await getNotifications(user.id);

@@ -63,3 +63,32 @@ export function getSupabaseEnv(): { url: string; anonKey: string } {
 
   return { url: supabaseUrl!, anonKey: supabaseAnonKey! };
 }
+
+// --- Optional services ------------------------------------------------------
+// Neither variable is required: without them the app uses the Postgres rate
+// limiter, skips caching and builds site exports inline.
+
+let warnedInvalidRedisUrl = false;
+
+/**
+ * REDIS_URL if it is set and looks like redis:// or rediss:// (TLS, e.g.
+ * Upstash), otherwise null. A malformed value logs a warning once and is
+ * treated as unset rather than failing requests.
+ */
+export function getRedisUrl(): string | null {
+  const value = process.env.REDIS_URL?.trim();
+  if (!value) return null;
+  if (!/^rediss?:\/\//i.test(value)) {
+    if (!warnedInvalidRedisUrl) {
+      warnedInvalidRedisUrl = true;
+      console.warn("REDIS_URL must start with redis:// or rediss://; continuing without Redis.");
+    }
+    return null;
+  }
+  return value;
+}
+
+/** EXPORT_QUEUE_ENABLED=true. Queue mode also needs getRedisUrl(). */
+export function isExportQueueFlagEnabled(): boolean {
+  return process.env.EXPORT_QUEUE_ENABLED?.trim().toLowerCase() === "true";
+}

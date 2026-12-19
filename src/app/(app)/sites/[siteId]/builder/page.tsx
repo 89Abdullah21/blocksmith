@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { SiteBuilder } from "@/components/builder/site-builder";
 import { loadItemFragment } from "@/lib/preview/item-fragment";
 import type { SiteFragmentMap } from "@/lib/sites/render-page";
@@ -10,9 +10,7 @@ type SiteRow = Pick<Site, "id" | "name" | "theme" | "sections" | "current_versio
 export default async function BuilderPage({ params }: { params: Promise<{ siteId: string }> }) {
   const { siteId } = await params;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) return null;
 
   const { data: rawSite } = await supabase

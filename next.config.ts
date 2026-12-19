@@ -16,6 +16,8 @@ const ContentSecurityPolicy = `
   .trim();
 
 const nextConfig: NextConfig = {
+  // Node-only clients (sockets, Lua scripts): load with native require instead of bundling.
+  serverExternalPackages: ["ioredis", "bullmq"],
   outputFileTracingIncludes: {
     "/api/sites/*/export": ["./node_modules/tailwindcss/**/*"],
   },

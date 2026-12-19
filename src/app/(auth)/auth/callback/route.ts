@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { safeRedirectPath } from "@/lib/utils";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const error = searchParams.get("error");
   const errorCode = searchParams.get("error_code");
-  const next = searchParams.get("next") ?? "/dashboard";
-  const redirectTo = searchParams.get("redirectTo") ?? "/dashboard";
+  // Both come straight from the query string, so only same-origin paths are
+  // allowed (e.g. next=@evil.com would otherwise become https://site.com@evil.com).
+  const next = searchParams.get("next") ? safeRedirectPath(searchParams.get("next")) : "";
+  const redirectTo = safeRedirectPath(searchParams.get("redirectTo"));
 
   // Supabase sends expired/invalid links here with error details. Explain the
   // problem instead of bouncing silently back to the sign-in form.

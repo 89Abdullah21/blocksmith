@@ -38,9 +38,11 @@ async function handleRequest(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() refreshes an expired session first (through getSession(), which
+  // writes the new cookies via setAll above) and then verifies the JWT locally
+  // against the cached JWKS, so most requests skip the Supabase Auth round-trip.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const user = claimsData?.claims?.sub ? { id: claimsData.claims.sub } : null;
 
   const { pathname } = request.nextUrl;
 

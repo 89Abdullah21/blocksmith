@@ -1,14 +1,12 @@
 import { redirect } from "next/navigation";
 import { NewItemForm } from "@/components/library/new-item-form";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 
 export const metadata = { title: "New Item" };
 
 export default async function NewItemPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) redirect("/login");
 
   return (

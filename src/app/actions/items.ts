@@ -5,6 +5,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { ALLOWED_EXTENSIONS, LIMITS } from "@/lib/constants";
 import { validateBlock } from "@/lib/blocks/validate";
+import { rateLimitUser } from "@/lib/rate-limit";
+import { invalidatePublicItem } from "@/lib/cache";
 import type { ItemKind, BlockSlot, ItemVisibility, FileManifestEntry } from "@/types/database";
 
 const uploadedFileSchema = z.object({
@@ -57,6 +59,9 @@ export async function createItemAction(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+
+  const rateLimit = await rateLimitUser("upload", user.id, 20);
+  if (!rateLimit.allowed) return { error: "Too many uploads — please wait before trying again." };
 
   const rawTags = formData.get("tags");
   const rawTechnologies = formData.get("technologies");
@@ -207,6 +212,7 @@ export async function createItemAction(
     }
   }
 
+  if (data.visibility === "public") await invalidatePublicItem(itemId, userId);
   revalidatePath("/library");
   revalidatePath("/dashboard");
   revalidatePath("/explore");
@@ -230,6 +236,7 @@ export async function deleteItemAction(itemId: string): Promise<{ error?: string
     .eq("owner_id", user.id);
 
   if (error) return { error: error.message };
+  await invalidatePublicItem(itemId, user.id);
   revalidatePath("/library");
   revalidatePath("/dashboard");
   return {};
