@@ -87,7 +87,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
 
   const [device, setDevice] = React.useState<DeviceMode>("desktop");
-  const [active, setActive] = React.useState(true);
+  const [active, setActive] = React.useState(false);
   const [selected, setSelected] = React.useState<VisualSelectedElement | null>(null);
   const [overrides, setOverrides] = React.useState<VisualStyleRule[]>(() =>
     cloneRules(editor.initialOverrides),
@@ -151,7 +151,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
     setShowCopy(false);
     setActionError(null);
     setSaving(null);
-    setActive(true);
+    setActive(false);
   }, [editor.itemId, editor.versionId]);
 
   const sendToIframe = React.useCallback((message: Record<string, unknown>) => {

@@ -14,6 +14,7 @@ import {
   PanelBottom,
   Code2,
   Layers,
+  User,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { cached, cacheKeys } from "@/lib/cache";
@@ -39,7 +40,9 @@ type FeedItem = Pick<
   | "like_count"
   | "owner_id"
   | "updated_at"
->;
+> & {
+  ownerUsername: string | null;
+};
 
 type SearchParams = {
   kind?: string;
@@ -145,7 +148,25 @@ async function loadFeedItems(params: SearchParams): Promise<FeedItem[]> {
   else query = query.order("save_count", { ascending: false });
 
   const { data } = await query.limit(60);
-  return (data ?? []) as FeedItem[];
+  const rows = (data ?? []) as Omit<FeedItem, "ownerUsername">[];
+  if (rows.length === 0) return [];
+
+  const ownerIds = [...new Set(rows.map((row) => row.owner_id))];
+  const { data: profileRows } = await supabase
+    .from("profiles")
+    .select("id, username")
+    .in("id", ownerIds);
+  const usernames = new Map(
+    ((profileRows ?? []) as { id: string; username: string }[]).map((profile) => [
+      profile.id,
+      profile.username,
+    ]),
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    ownerUsername: usernames.get(row.owner_id) ?? null,
+  }));
 }
 
 function FeedCard({ item }: { item: FeedItem }) {
@@ -164,6 +185,10 @@ function FeedCard({ item }: { item: FeedItem }) {
             <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
             <Globe className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
           </div>
+          <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px]">
+            <User className="h-3 w-3 shrink-0" />
+            <span className="truncate">@{item.ownerUsername ?? "unknown"}</span>
+          </p>
           {item.description && (
             <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{item.description}</p>
           )}

@@ -76,7 +76,7 @@ function isPathSafe(path: string): boolean {
   return true;
 }
 
-export async function processFileList(fileList: FileList): Promise<ProcessedFiles> {
+export async function processFileList(fileList: FileList | readonly File[]): Promise<ProcessedFiles> {
   const files: FileEntry[] = [];
   const errors: UploadError[] = [];
 

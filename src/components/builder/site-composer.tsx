@@ -10,7 +10,6 @@ import {
   Bookmark,
   Boxes,
   Check,
-  ChevronRight,
   Eye,
   EyeOff,
   Globe,
@@ -21,6 +20,8 @@ import {
   Lock,
   Monitor,
   MousePointer2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Search,
@@ -141,6 +142,15 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   const [previewTemplate, setPreviewTemplate] = React.useState<ComposerTemplate | null>(null);
   const [previewDevice, setPreviewDevice] = React.useState<PreviewDevice>("desktop");
   const [previewFrameKey, setPreviewFrameKey] = React.useState(0);
+  const [isNarrow, setIsNarrow] = React.useState(false);
+
+  React.useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsNarrow(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   const [visuals, setVisuals] = React.useState<Record<string, VisualOverrides>>({});
   const [selectedElement, setSelectedElement] = React.useState<VisualSelectedElement | null>(null);
@@ -199,6 +209,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       ),
     [visuals],
   );
+  const templatesSidebarOpen = isNarrow ? mobilePanel === "templates" : libraryOpen;
 
   const sendToPreview = React.useCallback((message: Record<string, unknown>) => {
     const win = previewIframeRef.current?.contentWindow;
@@ -221,7 +232,10 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   React.useEffect(() => {
     editActiveRef.current = editActive;
     sendToPreview({ type: "set-active", active: editActive });
-    if (!editActive) setSelectedElement(null);
+    if (!editActive) {
+      setSelectedElement(null);
+      setMobilePanel((panel) => (panel === "order" ? null : panel));
+    }
   }, [editActive, sendToPreview]);
 
   React.useEffect(() => {
@@ -475,6 +489,19 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     );
   }
 
+  function openTemplatesSidebar() {
+    setLibraryOpen(true);
+    if (isNarrow) setMobilePanel("templates");
+  }
+
+  function toggleTemplatesSidebar() {
+    if (isNarrow) {
+      setMobilePanel((panel) => (panel === "templates" ? null : "templates"));
+    } else {
+      setLibraryOpen((open) => !open);
+    }
+  }
+
   function openTemplatePreview(template: ComposerTemplate) {
     setPreviewTemplate(template);
     setPreviewDevice("desktop");
@@ -699,12 +726,16 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                           >
                             <Eye className="h-3 w-3" />
                           </button>
-                          <span
+                          <button
+                            type="button"
+                            onClick={() => addTemplate(template)}
+                            aria-label={`Add ${template.name}`}
+                            title={count > 0 ? "Add another copy" : "Add to page"}
                             className={cn(
                               "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors",
                               count > 0
                                 ? "border-primary bg-primary text-on-primary"
-                                : "border-muted-foreground/30 text-muted-foreground group-hover:border-primary group-hover:text-primary",
+                                : "border-muted-foreground/30 text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary",
                             )}
                           >
                             {count > 0 ? (
@@ -712,7 +743,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                             ) : (
                               <Plus className="h-3 w-3" />
                             )}
-                          </span>
+                          </button>
                         </div>
                       </div>
                     );
@@ -795,10 +826,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                 size="sm"
                 variant="outline"
                 className="mt-3"
-                onClick={() => {
-                  setLibraryOpen(true);
-                  setMobilePanel("templates");
-                }}
+                onClick={openTemplatesSidebar}
               >
                 Browse templates
               </Button>
@@ -935,10 +963,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                     size="sm"
                     variant="outline"
                     className="mt-3"
-                    onClick={() => {
-                      setLibraryOpen(true);
-                      setMobilePanel("templates");
-                    }}
+                    onClick={openTemplatesSidebar}
                   >
                     Browse templates
                   </Button>
@@ -997,14 +1022,17 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           <Button
             variant="ghost"
             size="icon"
-            className="hidden h-8 w-8 shrink-0 md:inline-flex"
-            onClick={() => setLibraryOpen((open) => !open)}
-            aria-label={libraryOpen ? "Hide template sidebar" : "Show template sidebar"}
-            title={libraryOpen ? "Hide template sidebar" : "Show template sidebar"}
+            className="h-8 w-8 shrink-0"
+            onClick={toggleTemplatesSidebar}
+            aria-label={templatesSidebarOpen ? "Hide templates sidebar" : "Show templates sidebar"}
+            title={templatesSidebarOpen ? "Hide templates sidebar" : "Show templates sidebar"}
+            aria-expanded={templatesSidebarOpen}
           >
-            <ChevronRight
-              className={cn("h-4 w-4 transition-transform", !libraryOpen && "rotate-180")}
-            />
+            {templatesSidebarOpen ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" />
+            )}
           </Button>
           <div className="min-w-0">
             <Input
@@ -1026,6 +1054,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
             size="sm"
             className="hidden h-8 gap-1.5 text-xs md:inline-flex lg:hidden"
             onClick={() => {
+              setEditActive(true);
               setRightTab("style");
               setMobilePanel("order");
             }}
@@ -1089,10 +1118,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                 </div>
                 <Button
                   className="mt-6 gap-1.5"
-                  onClick={() => {
-                    setLibraryOpen(true);
-                    setMobilePanel("templates");
-                  }}
+                  onClick={openTemplatesSidebar}
                 >
                   <Plus className="h-4 w-4" />
                   Browse templates
@@ -1172,9 +1198,9 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           )}
         </main>
 
-        {orderPanel}
+        {editActive && orderPanel}
 
-        {mobilePanel && (
+        {editActive && mobilePanel && (
           <button
             type="button"
             aria-label="Close panel"
@@ -1190,7 +1216,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           variant="outline"
           size="sm"
           className="h-8 flex-1 gap-1 px-1.5 text-[11px]"
-          onClick={() => setMobilePanel("templates")}
+          onClick={openTemplatesSidebar}
         >
           <Layers className="h-3.5 w-3.5" />
           Templates
@@ -1200,6 +1226,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           size="sm"
           className="h-8 flex-1 gap-1 px-1.5 text-[11px]"
           onClick={() => {
+            setEditActive(true);
             setRightTab("order");
             setMobilePanel("order");
           }}
@@ -1212,6 +1239,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           size="sm"
           className="h-8 flex-1 gap-1 px-1.5 text-[11px]"
           onClick={() => {
+            setEditActive(true);
             setRightTab("style");
             setMobilePanel("order");
           }}

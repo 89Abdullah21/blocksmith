@@ -77,6 +77,12 @@ export default async function LibraryPage({
   if (!user) return null;
 
   const items = await getItems(user.id, params);
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("username")
+    .eq("id", user.id)
+    .maybeSingle();
+  const ownerUsername = (profile as { username?: string } | null)?.username ?? null;
 
   return (
     <div className="space-y-6">
@@ -94,7 +100,11 @@ export default async function LibraryPage({
       </div>
 
       <LibraryFilters params={params} />
-      <LibraryList items={items} view={(params.view as "grid" | "list") ?? "grid"} />
+      <LibraryList
+        items={items}
+        view={(params.view as "grid" | "list") ?? "grid"}
+        ownerUsername={ownerUsername}
+      />
     </div>
   );
 }

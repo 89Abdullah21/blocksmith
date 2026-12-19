@@ -109,6 +109,46 @@ describe("SiteComposer live editor", () => {
     expect(screen.getAllByRole("button", { name: /live editor/i }).length).toBeGreaterThan(0);
   });
 
+  it("adds a template from the plus button and toggles the templates sidebar", async () => {
+    render(<SiteComposer templates={[TEMPLATE]} defaultName="My site" />);
+
+    const plusButton = screen.getByRole("button", { name: /^Add Hero block$/ });
+    fireEvent.click(plusButton);
+
+    expect(await screen.findByTitle("Your site preview")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Add Hero block$/ }).textContent).toBe("1");
+
+    const hideSidebar = screen.getByRole("button", { name: /hide templates sidebar/i });
+    expect(hideSidebar.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText("Available templates").className).toContain("md:flex");
+
+    fireEvent.click(hideSidebar);
+    const showSidebar = screen.getByRole("button", { name: /show templates sidebar/i });
+    expect(showSidebar.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByLabelText("Available templates").className).toContain("md:hidden");
+
+    fireEvent.click(showSidebar);
+    expect(
+      screen.getByRole("button", { name: /hide templates sidebar/i }).getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(screen.getByLabelText("Available templates").className).toContain("md:flex");
+  });
+
+  it("removes the right sidebar when the live editor is paused", async () => {
+    render(<SiteComposer templates={[TEMPLATE]} defaultName="My site" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Add Hero block$/ }));
+    expect(await screen.findByTitle("Your site preview")).toBeTruthy();
+    expect(screen.getByLabelText("Visual style and text editor")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Editing preview$/ }));
+    expect(screen.queryByLabelText("Visual style and text editor")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Edit in preview$/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Edit in preview$/ }));
+    expect(screen.getByLabelText("Visual style and text editor")).toBeTruthy();
+  });
+
   it("shows tag-specific style and text controls after selecting an element in the preview", async () => {
     const { container } = render(
       <SiteComposer templates={[TEMPLATE]} defaultName="My site" />,

@@ -61,19 +61,19 @@ export function NewItemForm({ userId }: { userId: string }) {
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [processing, setProcessing] = React.useState(false);
   const [processedFiles, setProcessedFiles] = React.useState<FileEntry[]>([]);
+  const [dragActive, setDragActive] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const dragDepthRef = React.useRef(0);
 
-  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+  async function processFiles(files: FileList | readonly File[]) {
     setUploadError(null);
     setState({});
-    const files = e.target.files;
-    if (!files || files.length === 0) {
-      setProcessedFiles([]);
-      setFileTree(null);
-      return;
-    }
+    setProcessedFiles([]);
+    setFileTree(null);
+    if (files.length === 0) return;
 
     setProcessing(true);
-    const isZip = files.length === 1 && files[0]?.name.endsWith(".zip");
+    const isZip = files.length === 1 && files[0]?.name.toLowerCase().endsWith(".zip");
     try {
       const result =
         isZip && files[0] ? await processZipFile(files[0]) : await processFileList(files);
@@ -95,6 +95,45 @@ export function NewItemForm({ userId }: { userId: string }) {
     } finally {
       setProcessing(false);
     }
+  }
+
+  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    await processFiles(files ? Array.from(files) : []);
+    // Allow selecting the same file again after removing or changing it.
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleDragEnter(event: React.DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (pending || processing) return;
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  }
+
+  function handleDragOver(event: React.DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (pending || processing) return;
+    event.dataTransfer.dropEffect = "copy";
+  }
+
+  function handleDragLeave(event: React.DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  }
+
+  function handleDrop(event: React.DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    if (pending || processing) return;
+    const files = event.dataTransfer.files;
+    if (files && files.length > 0) void processFiles(files);
   }
 
   function addTag() {
@@ -362,7 +401,20 @@ export function NewItemForm({ userId }: { userId: string }) {
       {/* File Upload */}
       <div className="space-y-1.5">
         <Label>Files *</Label>
-        <label className="hover:border-primary/50 hover:bg-muted/30 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-8 transition-colors">
+        <label
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          data-drag-active={dragActive ? "true" : "false"}
+          className={cn(
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-8 transition-colors",
+            dragActive
+              ? "border-primary bg-primary/10"
+              : "hover:border-primary/50 hover:bg-muted/30",
+            pending && "pointer-events-none opacity-60",
+          )}
+        >
           {processing ? (
             <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
           ) : (
@@ -370,19 +422,24 @@ export function NewItemForm({ userId }: { userId: string }) {
           )}
           <div className="text-center">
             <p className="text-sm font-medium">
-              {processing ? "Checking files…" : "Drop files or click to upload"}
+              {processing
+                ? "Checking files…"
+                : dragActive
+                  ? "Drop files to attach them"
+                  : "Drop files here or click to browse"}
             </p>
             <p className="text-muted-foreground text-xs">
               Single file, multiple files, or a ZIP archive. Max 2 MB per file, 15 MB total.
             </p>
           </div>
           <input
+            ref={fileInputRef}
             type="file"
             className="hidden"
             multiple
             accept=".html,.css,.js,.jsx,.ts,.tsx,.json,.md,.svg,.png,.jpg,.jpeg,.webp,.gif,.sql,.txt,.yml,.yaml,.zip"
             onChange={handleFiles}
-            disabled={pending}
+            disabled={pending || processing}
           />
         </label>
         {state.fieldErrors?.files && (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Boxes, Library, Lock, Globe, Link as LinkIcon } from "lucide-react";
+import { Boxes, Library, Lock, Globe, Link as LinkIcon, User } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/utils";
@@ -13,6 +13,7 @@ type ItemRow = Pick<
 interface LibraryListProps {
   items: ItemRow[];
   view: "grid" | "list";
+  ownerUsername?: string | null;
 }
 
 function VisibilityIcon({ visibility }: { visibility: string }) {
@@ -21,7 +22,8 @@ function VisibilityIcon({ visibility }: { visibility: string }) {
   return <Lock className="h-3.5 w-3.5" />;
 }
 
-export function LibraryList({ items, view }: LibraryListProps) {
+export function LibraryList({ items, view, ownerUsername }: LibraryListProps) {
+  const developerLabel = ownerUsername ? `@${ownerUsername}` : "You";
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-20">
@@ -46,6 +48,10 @@ export function LibraryList({ items, view }: LibraryListProps) {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>
+                <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px]">
+                  <User className="h-3 w-3 shrink-0" />
+                  {developerLabel}
+                </p>
                 {item.description && (
                   <p className="text-xs text-muted-foreground truncate">{item.description}</p>
                 )}
@@ -91,6 +97,10 @@ export function LibraryList({ items, view }: LibraryListProps) {
                   <VisibilityIcon visibility={item.visibility} />
                 </span>
               </div>
+              <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px]">
+                <User className="h-3 w-3 shrink-0" />
+                {developerLabel}
+              </p>
               {item.description && (
                 <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{item.description}</p>
               )}
