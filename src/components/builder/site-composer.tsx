@@ -145,7 +145,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   const [visuals, setVisuals] = React.useState<Record<string, VisualOverrides>>({});
   const [selectedElement, setSelectedElement] = React.useState<VisualSelectedElement | null>(null);
   const [editActive, setEditActive] = React.useState(true);
-  const [rightTab, setRightTab] = React.useState<"order" | "style">("order");
+  const [rightTab, setRightTab] = React.useState<"order" | "style">("style");
   const previewIframeRef = React.useRef<HTMLIFrameElement>(null);
   const visualsRef = React.useRef<Record<string, VisualOverrides>>({});
   const editActiveRef = React.useRef(true);
@@ -732,36 +732,38 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       className={cn(
         "fixed inset-y-0 right-0 z-40 w-[88vw] max-w-sm flex-col border-l border-white/60 bg-white/95 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/95",
         mobilePanel === "order" ? "flex" : "hidden",
-        "lg:static lg:z-auto lg:flex lg:w-[320px] lg:max-w-none lg:shrink-0 lg:shadow-none",
+        "lg:static lg:z-auto lg:flex lg:w-[340px] lg:max-w-none lg:shrink-0 lg:shadow-none",
       )}
     >
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/60 px-3 dark:border-white/10">
         <div className="bg-muted/60 flex items-center gap-0.5 rounded-lg p-0.5 text-[11px] font-medium">
           <button
             type="button"
-            onClick={() => setRightTab("order")}
-            aria-pressed={rightTab === "order"}
-            className={cn(
-              "rounded-md px-2 py-1 transition-colors",
-              rightTab === "order"
-                ? "text-foreground bg-white shadow-sm dark:bg-white/10"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            Order
-          </button>
-          <button
-            type="button"
             onClick={() => setRightTab("style")}
             aria-pressed={rightTab === "style"}
             className={cn(
-              "rounded-md px-2 py-1 transition-colors",
+              "flex items-center gap-1 rounded-md px-2 py-1 transition-colors",
               rightTab === "style"
                 ? "text-foreground bg-white shadow-sm dark:bg-white/10"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
+            <MousePointer2 className="h-3 w-3" />
             Style &amp; text
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightTab("order")}
+            aria-pressed={rightTab === "order"}
+            className={cn(
+              "flex items-center gap-1 rounded-md px-2 py-1 transition-colors",
+              rightTab === "order"
+                ? "text-foreground bg-white shadow-sm dark:bg-white/10"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Layers className="h-3 w-3" />
+            Order
           </button>
         </div>
         <div className="flex items-center gap-1">
@@ -793,7 +795,10 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                 size="sm"
                 variant="outline"
                 className="mt-3"
-                onClick={() => setMobilePanel("templates")}
+                onClick={() => {
+                  setLibraryOpen(true);
+                  setMobilePanel("templates");
+                }}
               >
                 Browse templates
               </Button>
@@ -896,28 +901,6 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/60 px-3 py-2 dark:border-white/10">
-            <Button
-              type="button"
-              variant={editActive ? "default" : "outline"}
-              size="sm"
-              className="h-7 gap-1.5 px-2 text-[11px]"
-              onClick={() => setEditActive((value) => !value)}
-              aria-pressed={editActive}
-            >
-              <MousePointer2 className="h-3 w-3" />
-              {editActive ? "Editing preview" : "Edit in preview"}
-            </Button>
-            {visualEditCount > 0 && (
-              <button
-                type="button"
-                onClick={resetAllVisualEdits}
-                className="text-muted-foreground hover:text-foreground text-[11px] underline-offset-2 hover:underline"
-              >
-                Reset all
-              </button>
-            )}
-          </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {selectedElement && selectedSectionId ? (
               <VisualStylePanel
@@ -934,19 +917,39 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
               <div className="flex h-full flex-col items-center justify-center px-6 py-10 text-center">
                 <MousePointer2 className="text-muted-foreground/50 mb-3 h-7 w-7" />
                 <p className="text-sm font-medium">
-                  {editActive ? "Click any element to edit it" : "Visual editing is paused"}
+                  {selected.length === 0
+                    ? "Add a template to start live editing"
+                    : editActive
+                      ? "Click any element to edit it"
+                      : "Visual editing is paused"}
                 </p>
                 <p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
-                  {editActive
-                    ? "Click a button, heading, section, image or text in the preview to change its style or rewrite its text before creating the site."
-                    : "Use Edit in preview above to continue editing."}
+                  {selected.length === 0
+                    ? "Choose a template from the sidebar. Your live page preview will appear here, and every style and text option for each selected tag will show in this panel."
+                    : editActive
+                      ? "Click any button, heading, text, image, section or container in the preview. All style options and the text editor for that tag appear here."
+                      : "Use Edit in preview in the preview toolbar to continue editing."}
                 </p>
+                {selected.length === 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => {
+                      setLibraryOpen(true);
+                      setMobilePanel("templates");
+                    }}
+                  >
+                    Browse templates
+                  </Button>
+                )}
               </div>
             )}
           </div>
           <p className="text-muted-foreground shrink-0 border-t border-white/60 px-3 py-2 text-[10px] leading-relaxed dark:border-white/10">
-            Visual edits apply to this site only and are saved when you click Create site. The
-            original templates stay unchanged.
+            {selected.length === 0
+              ? "The live editor works the same way as in the template area. Nothing is saved until you click Create site."
+              : "Visual edits apply to this site only and are saved when you click Create site. The original templates stay unchanged."}
           </p>
         </div>
       )}
@@ -1022,13 +1025,16 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
             variant="outline"
             size="sm"
             className="hidden h-8 gap-1.5 text-xs md:inline-flex lg:hidden"
-            onClick={() => setMobilePanel("order")}
+            onClick={() => {
+              setRightTab("style");
+              setMobilePanel("order");
+            }}
           >
-            <GripVertical className="h-3.5 w-3.5" />
-            Order
-            {selected.length > 0 && (
+            <MousePointer2 className="h-3.5 w-3.5" />
+            Live editor
+            {visualEditCount > 0 && (
               <span className="bg-primary/10 text-primary rounded-full px-1.5 text-[10px]">
-                {selected.length}
+                {visualEditCount}
               </span>
             )}
           </Button>
@@ -1070,7 +1076,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                   {[
                     "Choose templates from the sidebar",
                     "Drag or use the arrows to set the order",
-                    "Open Style & text to style elements or rewrite their text",
+                    "Click any element in the preview to style it or rewrite its text",
                     "Create the site and fine-tune it in the builder",
                   ].map((step, index) => (
                     <div key={step} className="flex items-center gap-2">
@@ -1094,8 +1100,48 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
               </div>
             </div>
           ) : (
-            <div className="relative flex-1 overflow-auto p-2 sm:p-4">
-              <div className="mx-auto w-full max-w-[1280px] overflow-hidden rounded-xl border border-white/60 bg-white shadow-lg dark:border-white/10">
+            <div className="relative flex min-h-0 flex-1 flex-col p-2 sm:p-4">
+              <div className="mx-auto flex min-h-0 w-full max-w-[1280px] flex-1 flex-col overflow-hidden rounded-xl border border-white/60 bg-white shadow-lg dark:border-white/10">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/80 px-3 py-2 dark:border-white/10 dark:bg-slate-950/60">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[10px] font-semibold",
+                        editActive
+                          ? "bg-primary/10 text-primary"
+                          : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      <MousePointer2 className="h-3 w-3" />
+                      Live editor {editActive ? "on" : "paused"}
+                    </span>
+                    <span className="text-muted-foreground hidden truncate text-[11px] sm:inline">
+                      Click any element in the preview to edit its style and text
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant={editActive ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 gap-1.5 px-2.5 text-[11px]"
+                      onClick={() => setEditActive((value) => !value)}
+                      aria-pressed={editActive}
+                    >
+                      <MousePointer2 className="h-3 w-3" />
+                      {editActive ? "Editing preview" : "Edit in preview"}
+                    </Button>
+                    {visualEditCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetAllVisualEdits}
+                        className="text-muted-foreground hover:text-foreground px-1.5 text-[11px] underline-offset-2 hover:underline"
+                      >
+                        Reset all
+                      </button>
+                    )}
+                  </div>
+                </div>
                 {previewSrcDoc && (
                   <iframe
                     ref={previewIframeRef}
@@ -1103,7 +1149,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                     srcDoc={previewSrcDoc}
                     sandbox="allow-scripts"
                     onLoad={sendFullState}
-                    className="block h-[calc(100dvh-6.5rem)] w-full border-0"
+                    className="block min-h-0 w-full flex-1 border-0"
                   />
                 )}
               </div>
@@ -1139,11 +1185,11 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       </div>
 
       {/* Mobile toolbar */}
-      <div className="bg-card flex h-12 shrink-0 items-center gap-2 border-t px-2 md:hidden">
+      <div className="bg-card flex h-12 shrink-0 items-center gap-1.5 border-t px-2 md:hidden">
         <Button
           variant="outline"
           size="sm"
-          className="h-8 flex-1 gap-1.5 text-xs"
+          className="h-8 flex-1 gap-1 px-1.5 text-[11px]"
           onClick={() => setMobilePanel("templates")}
         >
           <Layers className="h-3.5 w-3.5" />
@@ -1152,11 +1198,26 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 flex-1 gap-1.5 text-xs"
-          onClick={() => setMobilePanel("order")}
+          className="h-8 flex-1 gap-1 px-1.5 text-[11px]"
+          onClick={() => {
+            setRightTab("order");
+            setMobilePanel("order");
+          }}
         >
           <GripVertical className="h-3.5 w-3.5" />
           Order ({selected.length})
+        </Button>
+        <Button
+          variant={visualEditCount > 0 ? "default" : "outline"}
+          size="sm"
+          className="h-8 flex-1 gap-1 px-1.5 text-[11px]"
+          onClick={() => {
+            setRightTab("style");
+            setMobilePanel("order");
+          }}
+        >
+          <MousePointer2 className="h-3.5 w-3.5" />
+          Live editor
         </Button>
       </div>
 
