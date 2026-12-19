@@ -196,10 +196,77 @@ function PropertyRow({
   );
 }
 
+function ElementTextInput({
+  value,
+  overridden,
+  onChange,
+  onReset,
+}: {
+  value: string;
+  overridden: boolean;
+  onChange: (text: string) => void;
+  onReset: () => void;
+}) {
+  const [draft, setDraft] = React.useState(value);
+  const focusedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!focusedRef.current) setDraft(value);
+  }, [value]);
+
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <label
+          htmlFor="visual-element-text"
+          className="text-muted-foreground text-[11px] font-medium"
+        >
+          Text
+        </label>
+        {overridden && (
+          <button
+            type="button"
+            onClick={onReset}
+            title="Reset to original text"
+            aria-label="Reset text"
+            className="text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <RotateCcw className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+      <Input
+        id="visual-element-text"
+        value={draft}
+        maxLength={2000}
+        placeholder="Write the element text"
+        onFocus={() => {
+          focusedRef.current = true;
+        }}
+        onBlur={() => {
+          focusedRef.current = false;
+        }}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          onChange(next);
+        }}
+        className="h-8 px-2 text-xs"
+      />
+      <p className="text-muted-foreground mt-1 text-[10px] leading-relaxed">
+        Type any text you want. The preview updates as you type.
+      </p>
+    </div>
+  );
+}
+
 interface VisualStylePanelProps {
   selected: VisualSelectedElement;
   rule?: VisualStyleRule;
+  textOverridden: boolean;
   onStyleChange: (property: string, value: string | null) => void;
+  onTextChange: (text: string) => void;
+  onResetText: () => void;
   onResetElement: () => void;
   onSelectAncestor: (selector: string) => void;
 }
@@ -207,7 +274,10 @@ interface VisualStylePanelProps {
 export function VisualStylePanel({
   selected,
   rule,
+  textOverridden,
   onStyleChange,
+  onTextChange,
+  onResetText,
   onResetElement,
   onSelectAncestor,
 }: VisualStylePanelProps) {
@@ -342,8 +412,8 @@ export function VisualStylePanel({
             size="sm"
             className="h-7 shrink-0 gap-1 px-2 text-xs"
             onClick={onResetElement}
-            disabled={!rule}
-            title="Reset all styles on this element"
+            disabled={!rule && !textOverridden}
+            title="Reset all edits on this element"
           >
             <RotateCcw className="h-3 w-3" />
             Reset
@@ -370,6 +440,20 @@ export function VisualStylePanel({
       </div>
 
       <div className="space-y-4 p-4">
+        {selected.canEditText && (
+          <section>
+            <h4 className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-[0.14em] uppercase">
+              Content
+            </h4>
+            <ElementTextInput
+              key={selected.selector}
+              value={selected.text}
+              overridden={textOverridden}
+              onChange={onTextChange}
+              onReset={onResetText}
+            />
+          </section>
+        )}
         {groups.map((group) => (
           <section key={group.title}>
             <h4 className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-[0.14em] uppercase">

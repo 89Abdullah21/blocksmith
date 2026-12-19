@@ -20,9 +20,13 @@ export interface ItemFragmentMap {
  * Styles and scripts from the document head are kept, and the body content is
  * returned so a full `<html>` document does not nest inside the composed page.
  */
+const MANAGED_VISUAL_BLOCK_RE =
+  /<style\b[^>]*\bdata-bs-visual\b[^>]*>[\s\S]*?<\/style>|<script\b[^>]*\bdata-bs-visual-text\b[^>]*>[\s\S]*?<\/script>/gi;
+
 export function extractHtmlFragment(document: string): string {
-  const head = document.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
-  const bodyMatch = document.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  const headMatch = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(document);
+  const head = headMatch?.[1] ?? "";
+  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(document);
   const body = bodyMatch?.[1] ?? document;
 
   const kept: string[] = [];
@@ -34,6 +38,22 @@ export function extractHtmlFragment(document: string): string {
   }
   for (const match of head.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)) {
     kept.push(match[0]);
+  }
+
+  // Visual editor style/text blocks are appended after </html>, outside the
+  // body that is kept above. Preserve them so saved edits continue to apply
+  // when the template is composed into the site builder or export.
+  if (bodyMatch) {
+    const headStart = headMatch?.index ?? -1;
+    const headEnd = headMatch ? headStart + headMatch[0].length : -1;
+    const bodyStart = bodyMatch.index;
+    const bodyEnd = bodyStart + bodyMatch[0].length;
+    for (const match of document.matchAll(MANAGED_VISUAL_BLOCK_RE)) {
+      const index = match.index ?? 0;
+      const inHead = index >= headStart && index < headEnd;
+      const inBody = index >= bodyStart && index < bodyEnd;
+      if (!inHead && !inBody) kept.push(match[0]);
+    }
   }
 
   return `${kept.join("\n")}\n${body}`.trim();

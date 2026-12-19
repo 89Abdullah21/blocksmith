@@ -1,6 +1,7 @@
 import Mustache from "mustache";
 import { sanitizeUrl } from "@/lib/blocks/sanitize";
 import { themeToVars } from "@/lib/blocks/render";
+import { applyStoredVisualTextOverrides } from "@/lib/visual-editor/text";
 import type { SiteTheme, SiteSection, BlockField, BlockJson } from "@/types/database";
 import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
@@ -64,7 +65,8 @@ export function renderResolvedSection(section: ResolvedSection): string {
     if ("default" in field && field.default !== undefined) defaults[field.key] = field.default;
   }
   const data = sanitizeContent({ ...defaults, ...section.content }, fields);
-  return section.raw ? section.html : Mustache.render(section.html, data);
+  const rendered = section.raw ? section.html : Mustache.render(section.html, data);
+  return applyStoredVisualTextOverrides(rendered);
 }
 
 const PREVIEW_BRIDGE = `

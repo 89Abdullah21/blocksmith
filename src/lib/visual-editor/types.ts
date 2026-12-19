@@ -12,6 +12,11 @@ export interface VisualStyleRule {
   styles: Record<string, string>;
 }
 
+export interface VisualTextRule {
+  selector: string;
+  text: string;
+}
+
 export interface VisualAncestor {
   selector: string;
   tag: string;
@@ -24,6 +29,7 @@ export interface VisualSelectedElement {
   kind: VisualElementKind;
   label: string;
   text: string;
+  canEditText: boolean;
   classes: string;
   ancestors: VisualAncestor[];
   computed: Record<string, string>;

@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { LIMITS } from "@/lib/constants";
 import { isEditableFilePath } from "@/lib/files/editable";
 import { applyVisualOverrides } from "@/lib/visual-editor/css";
+import { applyVisualTextOverrides, MAX_VISUAL_TEXT_LENGTH } from "@/lib/visual-editor/text";
 import { isVisualEditableHtmlPath } from "@/lib/visual-editor/schema";
 import { validateBlock } from "@/lib/blocks/validate";
 import type { BlockJson, FileManifestEntry } from "@/types/database";
@@ -34,8 +35,14 @@ const visualOverrideSchema = z.object({
   styles: z.record(z.string(), z.string()),
 });
 
+const visualTextOverrideSchema = z.object({
+  selector: z.string(),
+  text: z.string().max(MAX_VISUAL_TEXT_LENGTH),
+});
+
 const saveVisualSchema = editableFileSchema.extend({
   overrides: z.array(visualOverrideSchema).max(80),
+  textOverrides: z.array(visualTextOverrideSchema).max(80),
 });
 
 const saveVisualCopySchema = saveVisualSchema.extend({
@@ -604,13 +611,26 @@ async function readHtmlFile(
   return { html: await fileData.text() };
 }
 
+function applyAllVisualEdits(
+  html: string,
+  overrides: VisualStyleRule[],
+  textOverrides: unknown,
+): { html: string } | { error: string } {
+  const styled = applyVisualOverrides(html, overrides);
+  if ("error" in styled) return styled;
+  const withText = applyVisualTextOverrides(styled.html, textOverrides);
+  if ("error" in withText) return withText;
+  return withText;
+}
+
 export async function saveVisualEditsAction(
   itemId: string,
   versionId: string,
   path: string,
   overrides: VisualStyleRule[],
+  textOverrides: unknown[] = [],
 ): Promise<{ versionId?: string; versionNumber?: number; error?: string }> {
-  const parsed = saveVisualSchema.safeParse({ itemId, versionId, path, overrides });
+  const parsed = saveVisualSchema.safeParse({ itemId, versionId, path, overrides, textOverrides });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid visual edit request." };
   }
@@ -627,7 +647,7 @@ export async function saveVisualEditsAction(
   const raw = await readHtmlFile(supabase, loaded.context);
   if (raw.error || raw.html === undefined) return { error: raw.error ?? "Could not load HTML." };
 
-  const applied = applyVisualOverrides(raw.html, parsed.data.overrides);
+  const applied = applyAllVisualEdits(raw.html, parsed.data.overrides, parsed.data.textOverrides);
   if ("error" in applied) return { error: applied.error };
 
   const result = await createEditedVersion(
@@ -635,7 +655,7 @@ export async function saveVisualEditsAction(
     user.id,
     loaded.context,
     applied.html,
-    `Updated visual styles in ${loaded.context.entry.path}`,
+    `Updated visual styles and text in ${loaded.context.entry.path}`,
   );
   if (result.error) return result;
 
@@ -648,6 +668,7 @@ export async function saveVisualEditsAsCopyAction(
   versionId: string,
   path: string,
   overrides: VisualStyleRule[],
+  textOverrides: unknown[],
   newName: string,
   visibility: "private" | "public",
 ): Promise<{ newItemId?: string; error?: string }> {
@@ -656,6 +677,7 @@ export async function saveVisualEditsAsCopyAction(
     versionId,
     path,
     overrides,
+    textOverrides,
     newName,
     visibility,
   });
@@ -675,7 +697,7 @@ export async function saveVisualEditsAsCopyAction(
   const raw = await readHtmlFile(supabase, loaded.context);
   if (raw.error || raw.html === undefined) return { error: raw.error ?? "Could not load HTML." };
 
-  const applied = applyVisualOverrides(raw.html, parsed.data.overrides);
+  const applied = applyAllVisualEdits(raw.html, parsed.data.overrides, parsed.data.textOverrides);
   if ("error" in applied) return { error: applied.error };
 
   const result = await createEditedCopy(

@@ -9,6 +9,16 @@ const MAX_PROPERTIES_PER_RULE = 40;
 const UNSAFE_SELECTOR_RE = /[\u0000-\u001f{};@<]/;
 const UNSAFE_VALUE_RE = /[\u0000-\u001f;{}<>]/i;
 
+export function sanitizeVisualSelector(input: unknown): { selector: string } | { error: string } {
+  if (typeof input !== "string") return { error: "Invalid element selector." };
+  const selector = input.trim();
+  if (!selector || selector.length > MAX_SELECTOR_LENGTH || UNSAFE_SELECTOR_RE.test(selector)) {
+    return { error: "Invalid element selector." };
+  }
+  if (selector.includes("/*")) return { error: "Invalid element selector." };
+  return { selector };
+}
+
 function sanitizeRules(
   input: unknown,
 ): { rules: VisualStyleRule[] } | { error: string } {
@@ -22,13 +32,9 @@ function sanitizeRules(
     }
     const selectorRaw = (rawRule as { selector?: unknown }).selector;
     const stylesRaw = (rawRule as { styles?: unknown }).styles;
-    if (typeof selectorRaw !== "string") return { error: "Invalid element selector." };
-
-    const selector = selectorRaw.trim();
-    if (!selector || selector.length > MAX_SELECTOR_LENGTH || UNSAFE_SELECTOR_RE.test(selector)) {
-      return { error: "Invalid element selector." };
-    }
-    if (selector.includes("/*")) return { error: "Invalid element selector." };
+    const selectorResult = sanitizeVisualSelector(selectorRaw);
+    if ("error" in selectorResult) return selectorResult;
+    const selector = selectorResult.selector;
     if (typeof stylesRaw !== "object" || stylesRaw === null || Array.isArray(stylesRaw)) {
       return { error: "Invalid visual style values." };
     }

@@ -28,11 +28,16 @@ import {
   injectVisualEditorBridge,
   VISUAL_EDITOR_MESSAGE_SOURCE,
 } from "@/lib/visual-editor/bridge-script";
+import { applyStoredVisualTextOverrides } from "@/lib/visual-editor/text";
 import {
   saveVisualEditsAction,
   saveVisualEditsAsCopyAction,
 } from "@/app/actions/item-files";
-import type { VisualSelectedElement, VisualStyleRule } from "@/lib/visual-editor/types";
+import type {
+  VisualSelectedElement,
+  VisualStyleRule,
+  VisualTextRule,
+} from "@/lib/visual-editor/types";
 
 export interface VisualEditorConfig {
   itemId: string;
@@ -42,6 +47,7 @@ export interface VisualEditorConfig {
   htmlPath: string;
   isOwner: boolean;
   initialOverrides: VisualStyleRule[];
+  initialTextOverrides: VisualTextRule[];
 }
 
 interface VisualPreviewEditorProps {
@@ -68,7 +74,11 @@ function cloneRules(rules: VisualStyleRule[]): VisualStyleRule[] {
   return rules.map((rule) => ({ selector: rule.selector, styles: { ...rule.styles } }));
 }
 
-function rulesEqual(a: VisualStyleRule[], b: VisualStyleRule[]): boolean {
+function cloneTextRules(rules: VisualTextRule[]): VisualTextRule[] {
+  return rules.map((rule) => ({ selector: rule.selector, text: rule.text }));
+}
+
+function rulesEqual(a: unknown[], b: unknown[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -85,6 +95,12 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
   const [savedOverrides, setSavedOverrides] = React.useState<VisualStyleRule[]>(() =>
     cloneRules(editor.initialOverrides),
   );
+  const [textOverrides, setTextOverrides] = React.useState<VisualTextRule[]>(() =>
+    cloneTextRules(editor.initialTextOverrides),
+  );
+  const [savedTextOverrides, setSavedTextOverrides] = React.useState<VisualTextRule[]>(() =>
+    cloneTextRules(editor.initialTextOverrides),
+  );
   const [iframeKey, setIframeKey] = React.useState(0);
   const [errors, setErrors] = React.useState<RuntimeError[]>([]);
   const [showErrors, setShowErrors] = React.useState(false);
@@ -96,19 +112,41 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
 
   const activeRef = React.useRef(active);
   const overridesRef = React.useRef(overrides);
+  const textOverridesRef = React.useRef(textOverrides);
 
-  const fullSrcDoc = React.useMemo(() => injectVisualEditorBridge(srcDoc), [srcDoc]);
+  // The editor preview leaves stored text edits for the bridge so they can be
+  // reset to the real original. The fullscreen document has no parent editor,
+  // so stored edits are applied before opening it.
+  const editorSrcDoc = React.useMemo(() => injectVisualEditorBridge(srcDoc), [srcDoc]);
+  const fullSrcDoc = React.useMemo(
+    () => injectVisualEditorBridge(applyStoredVisualTextOverrides(srcDoc)),
+    [srcDoc],
+  );
 
-  const dirty = React.useMemo(() => !rulesEqual(overrides, savedOverrides), [overrides, savedOverrides]);
+  const stylesDirty = React.useMemo(
+    () => !rulesEqual(overrides, savedOverrides),
+    [overrides, savedOverrides],
+  );
+  const textsDirty = React.useMemo(
+    () => !rulesEqual(textOverrides, savedTextOverrides),
+    [textOverrides, savedTextOverrides],
+  );
+  const dirty = stylesDirty || textsDirty;
   const selectedRule = selected
     ? overrides.find((rule) => rule.selector === selected.selector)
+    : undefined;
+  const selectedTextRule = selected
+    ? textOverrides.find((rule) => rule.selector === selected.selector)
     : undefined;
 
   // Reset working state whenever a different template version is loaded.
   React.useEffect(() => {
     const initial = cloneRules(editor.initialOverrides);
+    const initialText = cloneTextRules(editor.initialTextOverrides);
     setOverrides(initial);
     setSavedOverrides(initial);
+    setTextOverrides(initialText);
+    setSavedTextOverrides(initialText);
     setSelected(null);
     setShowCopy(false);
     setActionError(null);
@@ -125,6 +163,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
   const sendState = React.useCallback(() => {
     sendToIframe({ type: "set-active", active: activeRef.current });
     sendToIframe({ type: "set-overrides", overrides: overridesRef.current });
+    sendToIframe({ type: "set-text-overrides", texts: textOverridesRef.current });
   }, [sendToIframe]);
 
   React.useEffect(() => {
@@ -137,6 +176,11 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
     overridesRef.current = overrides;
     sendToIframe({ type: "set-overrides", overrides });
   }, [overrides, sendToIframe]);
+
+  React.useEffect(() => {
+    textOverridesRef.current = textOverrides;
+    sendToIframe({ type: "set-text-overrides", texts: textOverrides });
+  }, [textOverrides, sendToIframe]);
 
   React.useEffect(() => {
     function handleMessage(event: MessageEvent) {
@@ -219,9 +263,30 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
     });
   }
 
+  function handleTextChange(text: string) {
+    if (!selected) return;
+    const selector = selected.selector;
+    setTextOverrides((prev) => {
+      const next = prev.filter((rule) => rule.selector !== selector);
+      next.push({ selector, text });
+      return next;
+    });
+  }
+
+  function resetSelectedText() {
+    if (!selected) return;
+    setTextOverrides((prev) => prev.filter((rule) => rule.selector !== selected.selector));
+  }
+
   function resetSelectedElement() {
     if (!selected) return;
     setOverrides((prev) => prev.filter((rule) => rule.selector !== selected.selector));
+    setTextOverrides((prev) => prev.filter((rule) => rule.selector !== selected.selector));
+  }
+
+  function discardChanges() {
+    setOverrides(cloneRules(savedOverrides));
+    setTextOverrides(cloneTextRules(savedTextOverrides));
   }
 
   function selectAncestor(selector: string) {
@@ -245,6 +310,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
         editor.versionId,
         editor.htmlPath,
         overrides,
+        textOverrides,
       );
       if (result.error) {
         setActionError(result.error);
@@ -254,6 +320,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
         `Saved visual changes${result.versionNumber ? ` as version ${result.versionNumber}` : ""}.`,
       );
       setSavedOverrides(cloneRules(overrides));
+      setSavedTextOverrides(cloneTextRules(textOverrides));
       setShowCopy(false);
       router.refresh();
     } catch (error) {
@@ -281,6 +348,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
         editor.versionId,
         editor.htmlPath,
         overrides,
+        textOverrides,
         name,
         copyVisibility,
       );
@@ -386,7 +454,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
             <iframe
               key={iframeKey}
               ref={iframeRef}
-              srcDoc={fullSrcDoc}
+              srcDoc={editorSrcDoc}
               sandbox="allow-scripts"
               className="block w-full border-0"
               style={{ height: 644 }}
@@ -403,7 +471,10 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
                 <VisualStylePanel
                   selected={selected}
                   rule={selectedRule}
+                  textOverridden={!!selectedTextRule}
                   onStyleChange={handleStyleChange}
+                  onTextChange={handleTextChange}
+                  onResetText={resetSelectedText}
                   onResetElement={resetSelectedElement}
                   onSelectAncestor={selectAncestor}
                 />
@@ -438,7 +509,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
                   </span>
                   <button
                     type="button"
-                    onClick={() => setOverrides(cloneRules(savedOverrides))}
+                    onClick={discardChanges}
                     disabled={!!saving}
                     className="text-muted-foreground hover:text-foreground text-[11px] underline-offset-2 hover:underline disabled:opacity-50"
                   >

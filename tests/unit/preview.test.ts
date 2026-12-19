@@ -61,6 +61,21 @@ describe("extractHtmlFragment", () => {
     const fragment = extractHtmlFragment('<section class="solo">Solo</section>');
     expect(fragment).toBe('<section class="solo">Solo</section>');
   });
+
+  it("keeps visual editor style and text blocks appended after the document", () => {
+    const saved = `${FULL_DOCUMENT}
+<style data-bs-visual="1">
+.hero { color: blue !important; }
+</style>
+<script type="application/json" data-bs-visual-text="1">
+[{"selector":"body > section:nth-of-type(1) > h1:nth-of-type(1)","text":"Saved text"}]
+</script>`;
+    const fragment = extractHtmlFragment(saved);
+    expect(fragment).toContain('data-bs-visual="1"');
+    expect(fragment).toContain('data-bs-visual-text="1"');
+    expect(fragment).toContain("Saved text");
+    expect(fragment).not.toContain("<html");
+  });
 });
 
 describe("resolveSiteSections with library fragments", () => {

@@ -15,6 +15,9 @@ function buildBridgeScript(): string {
   var selectedEl = null;
   var hoveredEl = null;
   var liveStyle = null;
+  var textRules = [];
+  var textSnapshots = [];
+  var SKIP_TEXT_TAGS = { SCRIPT: 1, STYLE: 1, SVG: 1, TEXTAREA: 1, TITLE: 1, NOSCRIPT: 1 };
 
   function post(message) {
     try {
@@ -140,6 +143,38 @@ function buildBridgeScript(): string {
     return "generic";
   }
 
+  function canEditText(el) {
+    var tag = el.tagName.toLowerCase();
+    if (
+      tag === "img" ||
+      tag === "svg" ||
+      tag === "input" ||
+      tag === "select" ||
+      tag === "textarea" ||
+      tag === "script" ||
+      tag === "style" ||
+      tag === "video" ||
+      tag === "canvas" ||
+      tag === "br" ||
+      tag === "hr" ||
+      tag === "source"
+    ) {
+      return false;
+    }
+    var kind = detectKind(el);
+    if (kind === "image") return false;
+    if (kind === "button" || kind === "heading" || kind === "text") return true;
+
+    var children = el.children;
+    for (var i = 0; i < children.length; i++) {
+      var child = children[i];
+      var childTag = child.tagName.toLowerCase();
+      if (childTag === "script" || childTag === "style") continue;
+      if (String(child.textContent || "").trim()) return false;
+    }
+    return String(el.textContent || "").trim().length > 0;
+  }
+
   function selectionInfo(el) {
     var computedStyle = window.getComputedStyle(el);
     var computed = {};
@@ -167,11 +202,109 @@ function buildBridgeScript(): string {
       tag: el.tagName.toLowerCase(),
       kind: detectKind(el),
       label: describe(el),
-      text: textOf(el).slice(0, 120),
+      text: textOf(el).slice(0, 2000),
+      canEditText: canEditText(el),
       classes: typeof el.className === "string" ? el.className : "",
       ancestors: ancestors,
       computed: computed,
     };
+  }
+
+  function collectTextNodes(root) {
+    var nodes = [];
+    function walk(node) {
+      for (var child = node.firstChild; child; child = child.nextSibling) {
+        if (child.nodeType === 3) {
+          nodes.push({ node: child, direct: child.parentNode === root });
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        var tag = child.tagName.toUpperCase();
+        if (SKIP_TEXT_TAGS[tag]) continue;
+        walk(child);
+      }
+    }
+    walk(root);
+    return nodes;
+  }
+
+  function restoreTextSnapshots() {
+    for (var i = textSnapshots.length - 1; i >= 0; i--) {
+      var snap = textSnapshots[i];
+      for (var j = 0; j < snap.nodes.length; j++) {
+        snap.nodes[j].node.nodeValue = snap.nodes[j].value;
+      }
+      for (var k = 0; k < snap.added.length; k++) {
+        var added = snap.added[k];
+        if (added.parentNode) added.parentNode.removeChild(added);
+      }
+    }
+    textSnapshots = [];
+  }
+
+  function setElementText(el, text) {
+    var nodes = collectTextNodes(el);
+    var snapshot = { nodes: [], added: [] };
+    for (var i = 0; i < nodes.length; i++) {
+      snapshot.nodes.push({ node: nodes[i].node, value: nodes[i].node.nodeValue || "" });
+    }
+    var first = null;
+    var direct = null;
+    var longest = null;
+    var others = [];
+    for (var j = 0; j < nodes.length; j++) {
+      var item = nodes[j];
+      var value = item.node.nodeValue || "";
+      if (!/\\S/.test(value)) continue;
+      if (!first) first = item.node;
+      if (item.direct && !direct) direct = item.node;
+      if (!longest || value.trim().length > (longest.nodeValue || "").trim().length) {
+        longest = item.node;
+      }
+      others.push(item.node);
+    }
+    var target = direct || longest || first;
+    others = [];
+    for (var k = 0; k < nodes.length; k++) {
+      var node = nodes[k].node;
+      if (node !== target && /\\S/.test(node.nodeValue || "")) others.push(node);
+    }
+    if (target) {
+      var original = target.nodeValue || "";
+      var leadingMatch = original.match(/^\\s*/);
+      var trailingMatch = original.match(/\\s*$/);
+      var leading = leadingMatch ? leadingMatch[0] : "";
+      var trailing = trailingMatch ? trailingMatch[0] : "";
+      target.nodeValue = leading + text + trailing;
+    } else {
+      var created = document.createTextNode(text);
+      el.appendChild(created);
+      snapshot.added.push(created);
+    }
+    for (var m = 0; m < others.length; m++) {
+      var other = others[m];
+      var otherValue = other.nodeValue || "";
+      var otherLeading = otherValue.match(/^\\s*/);
+      var otherTrailing = otherValue.match(/\\s*$/);
+      other.nodeValue = (otherLeading ? otherLeading[0] : "") + (otherTrailing ? otherTrailing[0] : "");
+    }
+    textSnapshots.push(snapshot);
+  }
+
+  function applyTextRules(rules) {
+    restoreTextSnapshots();
+    textRules = Array.isArray(rules) ? rules : [];
+    for (var i = 0; i < textRules.length; i++) {
+      var rule = textRules[i];
+      if (!rule || typeof rule.selector !== "string" || typeof rule.text !== "string") continue;
+      var el = null;
+      try {
+        el = document.querySelector(rule.selector);
+      } catch (error) {}
+      if (!el) continue;
+      setElementText(el, rule.text);
+    }
+    if (selectedEl && selectedEl.isConnected) postSelection();
   }
 
   function postSelection() {
@@ -283,6 +416,8 @@ function buildBridgeScript(): string {
       setActive(data.active);
     } else if (data.type === "set-overrides") {
       applyOverrides(data.overrides);
+    } else if (data.type === "set-text-overrides") {
+      applyTextRules(data.texts);
     } else if (data.type === "select-selector" && typeof data.selector === "string") {
       var el = null;
       try {

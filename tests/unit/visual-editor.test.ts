@@ -9,6 +9,14 @@ import {
   injectVisualEditorBridge,
   VISUAL_EDITOR_MESSAGE_SOURCE,
 } from "@/lib/visual-editor/bridge-script";
+import {
+  applyStoredVisualTextOverrides,
+  applyVisualTextOverrides,
+  extractVisualTextOverrides,
+  hasVisualTextOverrides,
+} from "@/lib/visual-editor/text";
+import { renderResolvedSection } from "@/lib/sites/render-page";
+import { extractHtmlFragment } from "@/lib/preview/item-fragment";
 
 describe("visual editor style overrides", () => {
   const html = `<section class="hero">\n  <a href="#" class="btn">Get started</a>\n</section>`;
@@ -134,5 +142,170 @@ describe("visual editor bridge injection", () => {
     expect(buildVisualCss([{ selector: "body", styles: { color: "#fff" } }])).toBe(
       "body {\n  color: #fff !important;\n}",
     );
+  });
+
+  it("includes text override support in the generated bridge script", () => {
+    const doc = "<!doctype html><html><body><h1>Hello</h1></body></html>";
+    const withBridge = injectVisualEditorBridge(doc);
+    const script = withBridge.match(/<script data-bs-visual-bridge>([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(script).toContain("set-text-overrides");
+    expect(script).toContain("applyTextRules");
+    expect(script).toContain("canEditText");
+    expect(() => new Function(script)).not.toThrow();
+  });
+});
+
+describe("visual editor text overrides", () => {
+  it("stores and extracts selector-based text edits", () => {
+    const rules = [
+      {
+        selector: "body > section:nth-of-type(1) > h1:nth-of-type(1)",
+        text: "Welcome to my shop",
+      },
+      { selector: "#cta", text: "Buy now" },
+    ];
+    const applied = applyVisualTextOverrides("<section><h1>{{title}}</h1></section>", rules);
+    expect("html" in applied).toBe(true);
+    if (!("html" in applied)) return;
+
+    expect(applied.html).toContain('data-bs-visual-text="1"');
+    expect(extractVisualTextOverrides(applied.html)).toEqual(rules);
+    expect(hasVisualTextOverrides(applied.html)).toBe(true);
+  });
+
+  it("escapes script-breaking and Mustache-like text in saved data", () => {
+    const rules = [
+      {
+        selector: "body > h1:nth-of-type(1)",
+        text: 'Use {{name}} & </script><b>bold</b> "quoted"',
+      },
+    ];
+    const applied = applyVisualTextOverrides("<h1>Original</h1>", rules);
+    if (!("html" in applied)) throw new Error("unexpected error");
+
+    // Mustache must not see tags in the serialized override block.
+    expect(applied.html).not.toContain("{{name}}");
+    expect(applied.html).not.toContain("</script><b>");
+    expect(extractVisualTextOverrides(applied.html)).toEqual(rules);
+  });
+
+  it("removes the text override block when all text edits are reset", () => {
+    const applied = applyVisualTextOverrides("<h1>Original</h1>", [
+      { selector: "body > h1:nth-of-type(1)", text: "Changed" },
+    ]);
+    if (!("html" in applied)) throw new Error("unexpected error");
+    const reset = applyVisualTextOverrides(applied.html, []);
+    expect("html" in reset).toBe(true);
+    if (!("html" in reset)) return;
+    expect(reset.html).not.toContain("data-bs-visual-text");
+    expect(reset.html).toContain("<h1>Original</h1>");
+  });
+
+  it("ignores invalid text rules embedded in the template", () => {
+    const html =
+      '<h1>Original</h1><script type="application/json" data-bs-visual-text="1">' +
+      JSON.stringify([{ selector: "body { color: red }", text: "Bad" }, { selector: "#ok", text: 5 }]) +
+      "</script>";
+    expect(extractVisualTextOverrides(html)).toEqual([]);
+  });
+
+  it("applies saved text edits to the rendered document", () => {
+    const rules = [
+      {
+        selector: "body > section:nth-of-type(1) > a:nth-of-type(1)",
+        text: "Start free trial",
+      },
+    ];
+    const template = `<body><section><a href="#"><svg><path d="M0 0"></path></svg><span>Get started</span></a></section></body>`;
+    const withRules = applyVisualTextOverrides(template, rules);
+    if (!("html" in withRules)) throw new Error("unexpected error");
+
+    const rendered = applyStoredVisualTextOverrides(withRules.html);
+    expect(rendered).toContain("<span>Start free trial</span>");
+    expect(rendered).toContain("<svg><path");
+    expect(rendered).not.toContain("Get started");
+  });
+
+  it("replaces all visible text inside an element while keeping markup", () => {
+    const template = "<body><h1>Hello <em>world</em>!</h1></body>";
+    const rules = [{ selector: "body > h1:nth-of-type(1)", text: "A brand new heading" }];
+    const withRules = applyVisualTextOverrides(template, rules);
+    if (!("html" in withRules)) throw new Error("unexpected error");
+    const rendered = applyStoredVisualTextOverrides(withRules.html);
+    expect(rendered).toContain("A brand new heading");
+    expect(rendered).toContain("<em></em>");
+    expect(rendered).not.toContain("world");
+    expect(rendered).not.toContain("Hello");
+  });
+
+  it("supports fragments without a body tag and id-based selectors", () => {
+    const fragmentRules = [
+      { selector: "body > section:nth-of-type(1) > h2:nth-of-type(1)", text: "New title" },
+    ];
+    const fragment = applyVisualTextOverrides("<section><h2>Old title</h2></section>", fragmentRules);
+    if (!("html" in fragment)) throw new Error("unexpected error");
+    expect(applyStoredVisualTextOverrides(fragment.html)).toContain("<h2>New title</h2>");
+
+    const idRules = [{ selector: "#hero-title", text: "Hello there" }];
+    const withId = applyVisualTextOverrides(
+      '<body><h1 id="hero-title">Old heading</h1></body>',
+      idRules,
+    );
+    if (!("html" in withId)) throw new Error("unexpected error");
+    expect(applyStoredVisualTextOverrides(withId.html)).toContain(">Hello there</h1>");
+  });
+
+  it("applies text edits when sections are rendered for a site", () => {
+    const rules = [
+      {
+        selector: "body > section:nth-of-type(1) > h2:nth-of-type(1)",
+        text: "Edited section title",
+      },
+    ];
+    const template = applyVisualTextOverrides(
+      '<section><h2>{{title}}</h2></section>',
+      rules,
+    );
+    if (!("html" in template)) throw new Error("unexpected error");
+
+    const rendered = renderResolvedSection({
+      id: "hero",
+      html: template.html,
+      blockJson: {
+        fields: [{ key: "title", label: "Title", type: "text", default: "Original title" }],
+      } as never,
+      content: {},
+      hidden: false,
+    });
+    expect(rendered).toContain("<h2>Edited section title</h2>");
+    expect(rendered).not.toContain("Original title");
+  });
+
+  it("keeps saved text edits when a full template becomes a site section", () => {
+    const savedDoc = `<!doctype html>
+<html>
+<head><title>Hero</title></head>
+<body><section><h2>{{title}}</h2></section></body>
+</html>`;
+    const withRule = applyVisualTextOverrides(savedDoc, [
+      {
+        selector: "body > section:nth-of-type(1) > h2:nth-of-type(1)",
+        text: "Edited in site export",
+      },
+    ]);
+    if (!("html" in withRule)) throw new Error("unexpected error");
+
+    const fragment = extractHtmlFragment(withRule.html);
+    const rendered = renderResolvedSection({
+      id: "hero",
+      html: fragment,
+      blockJson: {
+        fields: [{ key: "title", label: "Title", type: "text", default: "Original title" }],
+      } as never,
+      content: {},
+      hidden: false,
+    });
+    expect(rendered).toContain("<h2>Edited in site export</h2>");
+    expect(rendered).not.toContain("Original title");
   });
 });

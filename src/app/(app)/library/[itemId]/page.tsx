@@ -28,9 +28,10 @@ import { BuilderReadyCheck } from "@/components/library/builder-ready-check";
 import { EditFileButton } from "@/components/library/edit-file-button";
 import { inlineLocalAssets } from "@/lib/preview/inline-assets";
 import { extractVisualOverrides } from "@/lib/visual-editor/css";
+import { extractVisualTextOverrides } from "@/lib/visual-editor/text";
 import { isEditableFilePath } from "@/lib/files/editable";
 import type { Item, ItemVersion, BlockJson } from "@/types/database";
-import type { VisualStyleRule } from "@/lib/visual-editor/types";
+import type { VisualStyleRule, VisualTextRule } from "@/lib/visual-editor/types";
 
 type ItemRow = Pick<
   Item,
@@ -154,6 +155,7 @@ export default async function ItemDetailPage({
   let previewHtmlPath: string | null = null;
   let previewBlockJson: BlockJson | null = null;
   let initialVisualOverrides: VisualStyleRule[] = [];
+  let initialVisualTextOverrides: VisualTextRule[] = [];
   if (viewedVersion) {
     const htmlEntry = viewedVersion.file_manifest.find(
       (file) => file.path === "block.html" || file.path === "index.html",
@@ -166,6 +168,7 @@ export default async function ItemDetailPage({
         const rawHtml = await htmlFile.text();
         previewHtmlPath = htmlEntry.path;
         initialVisualOverrides = extractVisualOverrides(rawHtml);
+        initialVisualTextOverrides = extractVisualTextOverrides(rawHtml);
         previewHtml = await inlineLocalAssets({
           html: rawHtml,
           entryPath: htmlEntry.path,
@@ -332,6 +335,7 @@ export default async function ItemDetailPage({
                       htmlPath: previewHtmlPath,
                       isOwner,
                       initialOverrides: initialVisualOverrides,
+                      initialTextOverrides: initialVisualTextOverrides,
                     }
                   : null
               }
