@@ -20,6 +20,7 @@ import {
   Loader2,
   Lock,
   Monitor,
+  MousePointer2,
   Plus,
   RefreshCw,
   Search,
@@ -50,6 +51,21 @@ import {
   TEMPLATE_GROUP_ORDER,
   resolveTemplateGroup,
 } from "@/lib/sites/template-groups";
+import { VisualStylePanel } from "@/components/preview/visual-style-panel";
+import {
+  injectVisualEditorBridge,
+  VISUAL_EDITOR_MESSAGE_SOURCE,
+} from "@/lib/visual-editor/bridge-script";
+import {
+  scopeVisualSelector,
+  sectionScopeSelector,
+} from "@/lib/visual-editor/css";
+import type {
+  VisualOverrides,
+  VisualSelectedElement,
+  VisualStyleRule,
+  VisualTextRule,
+} from "@/lib/visual-editor/types";
 import type { SiteSection, SiteTheme } from "@/types/database";
 
 export interface ComposerTemplate {
@@ -83,6 +99,30 @@ const PREVIEW_WIDTHS: Record<PreviewDevice, number> = {
   mobile: 375,
 };
 
+interface ComposerBridgePayload {
+  styles: VisualStyleRule[];
+  texts: VisualTextRule[];
+}
+
+function buildComposerBridgePayload(
+  visuals: Record<string, VisualOverrides>,
+): ComposerBridgePayload {
+  const styles: VisualStyleRule[] = [];
+  const texts: VisualTextRule[] = [];
+  for (const [sectionId, visual] of Object.entries(visuals)) {
+    const scope = sectionScopeSelector(sectionId);
+    for (const rule of visual.styles) {
+      const selector = scopeVisualSelector(rule.selector, scope);
+      if (selector) styles.push({ selector, styles: rule.styles });
+    }
+    for (const rule of visual.texts) {
+      const selector = scopeVisualSelector(rule.selector, scope);
+      if (selector) texts.push({ selector, text: rule.text });
+    }
+  }
+  return { styles, texts };
+}
+
 interface SiteComposerProps {
   templates: ComposerTemplate[];
   defaultName: string;
@@ -102,6 +142,14 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   const [previewDevice, setPreviewDevice] = React.useState<PreviewDevice>("desktop");
   const [previewFrameKey, setPreviewFrameKey] = React.useState(0);
 
+  const [visuals, setVisuals] = React.useState<Record<string, VisualOverrides>>({});
+  const [selectedElement, setSelectedElement] = React.useState<VisualSelectedElement | null>(null);
+  const [editActive, setEditActive] = React.useState(true);
+  const [rightTab, setRightTab] = React.useState<"order" | "style">("order");
+  const previewIframeRef = React.useRef<HTMLIFrameElement>(null);
+  const visualsRef = React.useRef<Record<string, VisualOverrides>>({});
+  const editActiveRef = React.useRef(true);
+
   const [fragments, setFragments] = React.useState<SiteFragmentMap>({});
   const fragmentsRef = React.useRef<SiteFragmentMap>({});
   const loadingRef = React.useRef<Set<string>>(new Set());
@@ -110,8 +158,10 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   const sections = React.useMemo<SiteSection[]>(
     () =>
-      selected.map((entry, index) => ({
-        id: `section-${index}`,
+      selected.map((entry) => ({
+        // Stable per-selection IDs keep style/text edits attached to their
+        // section when sections are reordered or removed.
+        id: entry.uid,
         slot: (entry.template.slot ?? "other") as SiteSection["slot"],
         itemId: entry.template.id,
         versionId: entry.template.versionId,
@@ -126,6 +176,178 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     const resolved = resolveSiteSections(sections, fragments);
     return renderPage(DEFAULT_THEME as SiteTheme, resolved, { mode: "preview" });
   }, [sections, fragments, selected.length]);
+
+  const previewSrcDoc = React.useMemo(
+    () => (previewHtml ? injectVisualEditorBridge(previewHtml) : null),
+    [previewHtml],
+  );
+
+  const selectedSectionId = selectedElement?.sectionId ?? null;
+  const selectedVisual = selectedSectionId ? visuals[selectedSectionId] : undefined;
+  const selectedRule = selectedElement
+    ? selectedVisual?.styles.find((rule) => rule.selector === selectedElement.selector)
+    : undefined;
+  const selectedTextOverridden = !!(
+    selectedElement &&
+    selectedVisual?.texts.some((rule) => rule.selector === selectedElement.selector)
+  );
+  const visualEditCount = React.useMemo(
+    () =>
+      Object.values(visuals).reduce(
+        (count, visual) => count + visual.styles.length + visual.texts.length,
+        0,
+      ),
+    [visuals],
+  );
+
+  const sendToPreview = React.useCallback((message: Record<string, unknown>) => {
+    const win = previewIframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage({ source: VISUAL_EDITOR_MESSAGE_SOURCE, ...message }, "*");
+  }, []);
+
+  const sendFullState = React.useCallback(() => {
+    const payload = buildComposerBridgePayload(visualsRef.current);
+    sendToPreview({ type: "set-active", active: editActiveRef.current });
+    sendToPreview({ type: "set-overrides", overrides: payload.styles, keepStored: true });
+    sendToPreview({ type: "set-text-overrides", texts: payload.texts });
+  }, [sendToPreview]);
+
+  // Reset selection whenever the composed preview reloads (fragments, order, hidden).
+  React.useEffect(() => {
+    setSelectedElement(null);
+  }, [previewHtml]);
+
+  React.useEffect(() => {
+    editActiveRef.current = editActive;
+    sendToPreview({ type: "set-active", active: editActive });
+    if (!editActive) setSelectedElement(null);
+  }, [editActive, sendToPreview]);
+
+  React.useEffect(() => {
+    visualsRef.current = visuals;
+    const payload = buildComposerBridgePayload(visuals);
+    sendToPreview({ type: "set-overrides", overrides: payload.styles, keepStored: true });
+    sendToPreview({ type: "set-text-overrides", texts: payload.texts });
+  }, [visuals, sendToPreview]);
+
+  React.useEffect(() => {
+    function handleMessage(event: MessageEvent) {
+      const frame = previewIframeRef.current;
+      if (!frame || event.source !== frame.contentWindow) return;
+      if (typeof event.data !== "object" || !event.data) return;
+
+      const msg = event.data as {
+        source?: string;
+        type?: string;
+        element?: VisualSelectedElement;
+      };
+      if (msg.source !== VISUAL_EDITOR_MESSAGE_SOURCE) return;
+
+      if (msg.type === "ready") {
+        sendFullState();
+        return;
+      }
+      if (msg.type === "selected" && msg.element) {
+        setSelectedElement(msg.element);
+        setRightTab("style");
+        if (
+          typeof window !== "undefined" &&
+          window.matchMedia("(max-width: 1023px)").matches
+        ) {
+          setMobilePanel("order");
+        }
+        return;
+      }
+      if (msg.type === "deselected") {
+        setSelectedElement(null);
+      }
+    }
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [sendFullState]);
+
+  function updateVisual(
+    sectionId: string,
+    updater: (current: VisualOverrides) => VisualOverrides,
+  ) {
+    setVisuals((previous) => {
+      const current = previous[sectionId] ?? { styles: [], texts: [] };
+      const nextVisual = updater(current);
+      const next = { ...previous };
+      if (nextVisual.styles.length === 0 && nextVisual.texts.length === 0) {
+        delete next[sectionId];
+      } else {
+        next[sectionId] = nextVisual;
+      }
+      return next;
+    });
+  }
+
+  function handleStyleChange(property: string, value: string | null) {
+    if (!selectedElement?.sectionId) return;
+    const { sectionId, selector } = selectedElement;
+    updateVisual(sectionId, (current) => {
+      const styles = current.styles.map((rule) => ({
+        selector: rule.selector,
+        styles: { ...rule.styles },
+      }));
+      const index = styles.findIndex((rule) => rule.selector === selector);
+      const nextStyles = index >= 0 ? { ...styles[index]!.styles } : {};
+      if (value === null || value.trim() === "") {
+        delete nextStyles[property];
+      } else {
+        nextStyles[property] = value;
+      }
+      if (index >= 0) {
+        if (Object.keys(nextStyles).length === 0) styles.splice(index, 1);
+        else styles[index] = { selector, styles: nextStyles };
+      } else if (Object.keys(nextStyles).length > 0) {
+        styles.push({ selector, styles: nextStyles });
+      }
+      return { ...current, styles };
+    });
+  }
+
+  function handleTextChange(text: string) {
+    if (!selectedElement?.sectionId) return;
+    const { sectionId, selector } = selectedElement;
+    updateVisual(sectionId, (current) => ({
+      ...current,
+      texts: [
+        ...current.texts.filter((rule) => rule.selector !== selector),
+        { selector, text },
+      ],
+    }));
+  }
+
+  function resetSelectedText() {
+    if (!selectedElement?.sectionId) return;
+    const { sectionId, selector } = selectedElement;
+    updateVisual(sectionId, (current) => ({
+      ...current,
+      texts: current.texts.filter((rule) => rule.selector !== selector),
+    }));
+  }
+
+  function resetSelectedElement() {
+    if (!selectedElement?.sectionId) return;
+    const { sectionId, selector } = selectedElement;
+    updateVisual(sectionId, (current) => ({
+      styles: current.styles.filter((rule) => rule.selector !== selector),
+      texts: current.texts.filter((rule) => rule.selector !== selector),
+    }));
+  }
+
+  function resetAllVisualEdits() {
+    setVisuals({});
+  }
+
+  function selectAncestor(selector: string) {
+    if (!selectedSectionId) return;
+    sendToPreview({ type: "select-selector", selector, sectionId: selectedSectionId });
+  }
 
   const templatePreviewHtml = React.useMemo(() => {
     if (!previewTemplate) return null;
@@ -226,6 +448,13 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   function removeSection(uid: string) {
     setSelected((previous) => previous.filter((entry) => entry.uid !== uid));
+    setVisuals((previous) => {
+      if (!(uid in previous)) return previous;
+      const next = { ...previous };
+      delete next[uid];
+      return next;
+    });
+    setSelectedElement((previous) => (previous?.sectionId === uid ? null : previous));
   }
 
   function moveSection(from: number, to: number) {
@@ -279,10 +508,24 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     setCreating(true);
     const result = await createSiteFromTemplatesAction({
       name: name.trim(),
-      sections: selected.map((entry) => ({
-        itemId: entry.template.id,
-        versionId: entry.template.versionId,
-      })),
+      sections: selected.map((entry) => {
+        const visual = visuals[entry.uid];
+        const hasVisual =
+          visual && (visual.styles.length > 0 || visual.texts.length > 0);
+        return hasVisual
+          ? {
+              itemId: entry.template.id,
+              versionId: entry.template.versionId,
+              visual: {
+                styles: visual.styles.map((rule) => ({
+                  selector: rule.selector,
+                  styles: { ...rule.styles },
+                })),
+                texts: visual.texts.map((rule) => ({ selector: rule.selector, text: rule.text })),
+              },
+            }
+          : { itemId: entry.template.id, versionId: entry.template.versionId };
+      }),
     });
     setCreating(false);
 
@@ -485,142 +728,228 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   const orderPanel = (
     <aside
-      aria-label="Page section order"
+      aria-label={rightTab === "order" ? "Page section order" : "Visual style and text editor"}
       className={cn(
         "fixed inset-y-0 right-0 z-40 w-[88vw] max-w-sm flex-col border-l border-white/60 bg-white/95 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/95",
         mobilePanel === "order" ? "flex" : "hidden",
-        "lg:static lg:z-auto lg:flex lg:w-[292px] lg:max-w-none lg:shrink-0 lg:shadow-none",
+        "lg:static lg:z-auto lg:flex lg:w-[320px] lg:max-w-none lg:shrink-0 lg:shadow-none",
       )}
     >
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/60 px-3 dark:border-white/10">
-        <div>
-          <p className="text-sm font-semibold">Page order</p>
-          <p className="text-muted-foreground text-[11px]">Stack templates from top to bottom</p>
+        <div className="bg-muted/60 flex items-center gap-0.5 rounded-lg p-0.5 text-[11px] font-medium">
+          <button
+            type="button"
+            onClick={() => setRightTab("order")}
+            aria-pressed={rightTab === "order"}
+            className={cn(
+              "rounded-md px-2 py-1 transition-colors",
+              rightTab === "order"
+                ? "text-foreground bg-white shadow-sm dark:bg-white/10"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Order
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightTab("style")}
+            aria-pressed={rightTab === "style"}
+            className={cn(
+              "rounded-md px-2 py-1 transition-colors",
+              rightTab === "style"
+                ? "text-foreground bg-white shadow-sm dark:bg-white/10"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Style &amp; text
+          </button>
         </div>
         <div className="flex items-center gap-1">
           <Badge variant="secondary" className="text-[10px]">
-            {selected.length}
+            {rightTab === "order" ? selected.length : visualEditCount}
           </Badge>
           <Button
             variant="ghost"
             size="icon"
             className="h-8 w-8 lg:hidden"
             onClick={() => setMobilePanel(null)}
-            aria-label="Close page order"
+            aria-label="Close panel"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {selected.length === 0 ? (
-          <div className="px-3 py-10 text-center">
-            <Layers className="text-muted-foreground/40 mx-auto mb-2 h-7 w-7" />
-            <p className="text-sm font-medium">Nothing selected</p>
-            <p className="text-muted-foreground mt-1 text-xs">
-              Add templates from the left to start building your page.
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-3"
-              onClick={() => setMobilePanel("templates")}
-            >
-              Browse templates
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-1.5">
-            {selected.map((entry, index) => (
-              <div
-                key={entry.uid}
-                draggable
-                onDragStart={() => setDragIndex(index)}
-                onDragEnd={() => setDragIndex(null)}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  if (dragIndex !== null && dragIndex !== index) {
-                    moveSection(dragIndex, index);
-                    setDragIndex(index);
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setDragIndex(null);
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-xl border border-white/60 bg-white/55 px-1.5 py-1.5 dark:border-white/10 dark:bg-white/5",
-                  entry.hidden && "opacity-55",
-                  dragIndex === index && "border-primary/50 bg-primary/5",
-                )}
+      {rightTab === "order" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {selected.length === 0 ? (
+            <div className="px-3 py-10 text-center">
+              <Layers className="text-muted-foreground/40 mx-auto mb-2 h-7 w-7" />
+              <p className="text-sm font-medium">Nothing selected</p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Add templates from the left to start building your page.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3"
+                onClick={() => setMobilePanel("templates")}
               >
-                <GripVertical className="text-muted-foreground/60 h-4 w-4 shrink-0 cursor-grab" />
-                <span className="bg-muted text-muted-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11px] font-medium">{entry.template.name}</p>
-                  <p className="text-muted-foreground flex items-center gap-1 text-[10px] capitalize">
-                    {entry.template.slot ?? entry.template.kind}
-                    {fragmentErrors.has(entry.template.versionId) && (
-                      <span className="text-destructive inline-flex items-center gap-0.5">
-                        <AlertCircle className="h-2.5 w-2.5" /> preview failed
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center">
-                  <button
-                    type="button"
-                    onClick={() => moveSection(index, index - 1)}
-                    disabled={index === 0}
-                    className="text-muted-foreground hover:text-foreground p-0.5 disabled:opacity-25"
-                    aria-label="Move up"
-                  >
-                    <ArrowUp className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveSection(index, index + 1)}
-                    disabled={index === selected.length - 1}
-                    className="text-muted-foreground hover:text-foreground p-0.5 disabled:opacity-25"
-                    aria-label="Move down"
-                  >
-                    <ArrowDown className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleHidden(entry.uid)}
-                    className="text-muted-foreground hover:text-foreground p-0.5"
-                    aria-label={entry.hidden ? "Show section" : "Hide section"}
-                  >
-                    {entry.hidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                  </button>
-                  {fragmentErrors.has(entry.template.versionId) && (
+                Browse templates
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {selected.map((entry, index) => (
+                <div
+                  key={entry.uid}
+                  draggable
+                  onDragStart={() => setDragIndex(index)}
+                  onDragEnd={() => setDragIndex(null)}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (dragIndex !== null && dragIndex !== index) {
+                      moveSection(dragIndex, index);
+                      setDragIndex(index);
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragIndex(null);
+                  }}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-xl border border-white/60 bg-white/55 px-1.5 py-1.5 dark:border-white/10 dark:bg-white/5",
+                    entry.hidden && "opacity-55",
+                    dragIndex === index && "border-primary/50 bg-primary/5",
+                  )}
+                >
+                  <GripVertical className="text-muted-foreground/60 h-4 w-4 shrink-0 cursor-grab" />
+                  <span className="bg-muted text-muted-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] font-medium">{entry.template.name}</p>
+                    <p className="text-muted-foreground flex items-center gap-1 text-[10px] capitalize">
+                      {entry.template.slot ?? entry.template.kind}
+                      {visuals[entry.uid] &&
+                        (visuals[entry.uid]!.styles.length > 0 ||
+                          visuals[entry.uid]!.texts.length > 0) && (
+                          <span className="text-primary">· visual edits</span>
+                        )}
+                      {fragmentErrors.has(entry.template.versionId) && (
+                        <span className="text-destructive inline-flex items-center gap-0.5">
+                          <AlertCircle className="h-2.5 w-2.5" /> preview failed
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center">
                     <button
                       type="button"
-                      onClick={() => void loadFragment(entry.template, true)}
-                      className="text-muted-foreground hover:text-primary p-0.5"
-                      aria-label="Retry preview"
+                      onClick={() => moveSection(index, index - 1)}
+                      disabled={index === 0}
+                      className="text-muted-foreground hover:text-foreground p-0.5 disabled:opacity-25"
+                      aria-label="Move up"
                     >
-                      <RefreshCw className="h-3 w-3" />
+                      <ArrowUp className="h-3 w-3" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => removeSection(entry.uid)}
-                    className="text-muted-foreground hover:text-destructive p-0.5"
-                    aria-label="Remove section"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => moveSection(index, index + 1)}
+                      disabled={index === selected.length - 1}
+                      className="text-muted-foreground hover:text-foreground p-0.5 disabled:opacity-25"
+                      aria-label="Move down"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleHidden(entry.uid)}
+                      className="text-muted-foreground hover:text-foreground p-0.5"
+                      aria-label={entry.hidden ? "Show section" : "Hide section"}
+                    >
+                      {entry.hidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                    </button>
+                    {fragmentErrors.has(entry.template.versionId) && (
+                      <button
+                        type="button"
+                        onClick={() => void loadFragment(entry.template, true)}
+                        className="text-muted-foreground hover:text-primary p-0.5"
+                        aria-label="Retry preview"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeSection(entry.uid)}
+                      className="text-muted-foreground hover:text-destructive p-0.5"
+                      aria-label="Remove section"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/60 px-3 py-2 dark:border-white/10">
+            <Button
+              type="button"
+              variant={editActive ? "default" : "outline"}
+              size="sm"
+              className="h-7 gap-1.5 px-2 text-[11px]"
+              onClick={() => setEditActive((value) => !value)}
+              aria-pressed={editActive}
+            >
+              <MousePointer2 className="h-3 w-3" />
+              {editActive ? "Editing preview" : "Edit in preview"}
+            </Button>
+            {visualEditCount > 0 && (
+              <button
+                type="button"
+                onClick={resetAllVisualEdits}
+                className="text-muted-foreground hover:text-foreground text-[11px] underline-offset-2 hover:underline"
+              >
+                Reset all
+              </button>
+            )}
           </div>
-        )}
-      </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {selectedElement && selectedSectionId ? (
+              <VisualStylePanel
+                selected={selectedElement}
+                rule={selectedRule}
+                textOverridden={selectedTextOverridden}
+                onStyleChange={handleStyleChange}
+                onTextChange={handleTextChange}
+                onResetText={resetSelectedText}
+                onResetElement={resetSelectedElement}
+                onSelectAncestor={selectAncestor}
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center px-6 py-10 text-center">
+                <MousePointer2 className="text-muted-foreground/50 mb-3 h-7 w-7" />
+                <p className="text-sm font-medium">
+                  {editActive ? "Click any element to edit it" : "Visual editing is paused"}
+                </p>
+                <p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
+                  {editActive
+                    ? "Click a button, heading, section, image or text in the preview to change its style or rewrite its text before creating the site."
+                    : "Use Edit in preview above to continue editing."}
+                </p>
+              </div>
+            )}
+          </div>
+          <p className="text-muted-foreground shrink-0 border-t border-white/60 px-3 py-2 text-[10px] leading-relaxed dark:border-white/10">
+            Visual edits apply to this site only and are saved when you click Create site. The
+            original templates stay unchanged.
+          </p>
+        </div>
+      )}
 
       <div className="shrink-0 border-t border-white/60 p-3 dark:border-white/10">
         <Button
@@ -640,6 +969,9 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
         <p className="text-muted-foreground mt-1.5 text-center text-[10px]">
           {selected.length} section{selected.length !== 1 ? "s" : ""} ·{" "}
           {selected.filter((entry) => !entry.hidden).length} visible
+          {visualEditCount > 0
+            ? ` · ${visualEditCount} visual edit${visualEditCount !== 1 ? "s" : ""}`
+            : ""}
         </p>
       </div>
     </aside>
@@ -738,6 +1070,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                   {[
                     "Choose templates from the sidebar",
                     "Drag or use the arrows to set the order",
+                    "Open Style & text to style elements or rewrite their text",
                     "Create the site and fine-tune it in the builder",
                   ].map((step, index) => (
                     <div key={step} className="flex items-center gap-2">
@@ -763,11 +1096,13 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           ) : (
             <div className="relative flex-1 overflow-auto p-2 sm:p-4">
               <div className="mx-auto w-full max-w-[1280px] overflow-hidden rounded-xl border border-white/60 bg-white shadow-lg dark:border-white/10">
-                {previewHtml && (
+                {previewSrcDoc && (
                   <iframe
+                    ref={previewIframeRef}
                     title="Your site preview"
-                    srcDoc={previewHtml}
+                    srcDoc={previewSrcDoc}
                     sandbox="allow-scripts"
+                    onLoad={sendFullState}
                     className="block h-[calc(100dvh-6.5rem)] w-full border-0"
                   />
                 )}

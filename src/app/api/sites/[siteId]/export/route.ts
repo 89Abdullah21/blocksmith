@@ -26,6 +26,12 @@ const sectionSchema = z.object({
   versionId: z.string().min(1).max(200),
   hidden: z.boolean(),
   content: z.record(z.string(), z.unknown()),
+  visual: z
+    .object({
+      styles: z.array(z.unknown()).max(80).optional(),
+      texts: z.array(z.unknown()).max(80).optional(),
+    })
+    .optional(),
 });
 
 const exportRequestSchema = z.object({

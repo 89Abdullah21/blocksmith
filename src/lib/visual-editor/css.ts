@@ -64,6 +64,84 @@ function sanitizeRules(
   return { rules };
 }
 
+export function sanitizeVisualStyleRules(
+  input: unknown,
+): { rules: VisualStyleRule[] } | { error: string } {
+  return sanitizeRules(input);
+}
+
+/** Escape a value for use inside a double-quoted CSS attribute selector. */
+export function escapeCssAttributeValue(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"');
+}
+
+/** Selector for the preview wrapper rendered around a site section. */
+export function sectionScopeSelector(sectionId: string): string {
+  return `[data-section-id="${escapeCssAttributeValue(sectionId)}"]`;
+}
+
+/** Selector for the marker attribute placed on a rendered section root. */
+export function sectionRootSelector(sectionId: string): string {
+  return `[data-bs-section="${escapeCssAttributeValue(sectionId)}"]`;
+}
+
+/** Prefix a selector produced by the visual editor so it only targets one section. */
+export function scopeVisualSelector(selector: string, scopeSelector: string): string {
+  const trimmed = selector.trim();
+  if (trimmed === "body") return scopeSelector;
+  if (trimmed === ":scope") return scopeSelector;
+  if (trimmed.startsWith(":scope")) return `${scopeSelector}${trimmed.slice(":scope".length)}`;
+  const bodyChild = trimmed.match(/^body\s*>\s*([\s\S]+)$/);
+  if (bodyChild) return `${scopeSelector} > ${bodyChild[1]}`;
+  if (/^body\b/.test(trimmed)) return trimmed.replace(/^body\b/, scopeSelector);
+  return `${scopeSelector} ${trimmed}`;
+}
+
+/**
+ * Scope a selector to a section root element that carries a unique marker
+ * attribute. Handles both the scoped `:scope > ...` selectors produced inside
+ * the composer/builder preview and the legacy `body > ...` selectors saved in
+ * template HTML files.
+ */
+export function scopeSelectorToElement(selector: string, rootSelector: string): string {
+  const trimmed = selector.trim();
+  if (!trimmed) return "";
+  if (trimmed === ":scope" || trimmed === "body" || trimmed === "html") return rootSelector;
+  if (trimmed.startsWith(":scope > ")) {
+    const rest = trimmed.slice(":scope > ".length);
+    const next = rest.indexOf(" > ");
+    return next === -1 ? rootSelector : `${rootSelector}${rest.slice(next)}`;
+  }
+  if (trimmed.startsWith(":scope ")) {
+    return `${rootSelector} ${trimmed.slice(":scope ".length)}`;
+  }
+  if (trimmed.startsWith(":scope")) {
+    return `${rootSelector}${trimmed.slice(":scope".length)}`;
+  }
+  const bodyMatch = trimmed.match(/^body(?:\s*>\s*[^>]+)?([\s\S]*)$/);
+  if (bodyMatch) {
+    const rest = bodyMatch[1] ?? "";
+    return `${rootSelector}${rest}`;
+  }
+  return trimmed;
+}
+
+/** Build CSS for one site section, scoping every rule to that section's wrapper. */
+export function buildScopedVisualCss(
+  rules: VisualStyleRule[],
+  scopeSelector: string,
+): string {
+  return buildVisualCss(
+    rules.map((rule) => ({
+      selector: scopeVisualSelector(rule.selector, scopeSelector),
+      styles: rule.styles,
+    })),
+  );
+}
+
 export function buildVisualCss(rules: VisualStyleRule[]): string {
   return rules
     .map((rule) => {
@@ -129,6 +207,10 @@ export function extractVisualOverrides(html: string): VisualStyleRule[] {
   const raw = Array.from(merged.entries()).map(([selector, styles]) => ({ selector, styles }));
   const sanitized = sanitizeRules(raw);
   return "rules" in sanitized ? sanitized.rules : [];
+}
+
+export function stripVisualStyleBlocks(html: string): string {
+  return forEachVisualStyleBlock(html, () => "");
 }
 
 /**

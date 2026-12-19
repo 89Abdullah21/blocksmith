@@ -446,7 +446,7 @@ export function VisualStylePanel({
               Content
             </h4>
             <ElementTextInput
-              key={selected.selector}
+              key={`${selected.sectionId ?? ""}:${selected.selector}`}
               value={selected.text}
               overridden={textOverridden}
               onChange={onTextChange}
