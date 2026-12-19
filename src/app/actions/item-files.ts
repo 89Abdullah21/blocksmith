@@ -10,6 +10,8 @@ import { applyVisualOverrides } from "@/lib/visual-editor/css";
 import { applyVisualTextOverrides, MAX_VISUAL_TEXT_LENGTH } from "@/lib/visual-editor/text";
 import { isVisualEditableHtmlPath } from "@/lib/visual-editor/schema";
 import { validateBlock } from "@/lib/blocks/validate";
+import { rateLimitUser } from "@/lib/rate-limit";
+import { invalidatePublicItem } from "@/lib/cache";
 import type { BlockJson, FileManifestEntry } from "@/types/database";
 import type { VisualStyleRule } from "@/lib/visual-editor/types";
 
@@ -526,6 +528,11 @@ export async function saveItemFileAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated." };
 
+  const rateLimit = await rateLimitUser("new-version", user.id, 20);
+  if (!rateLimit.allowed) {
+    return { error: "Too many new versions — please wait before trying again." };
+  }
+
   const loaded = await loadEditableContext(supabase, user.id, parsed.data, { ownerOnly: true });
   if (!loaded.context) return { error: loaded.error ?? "Could not save file." };
 
@@ -538,6 +545,7 @@ export async function saveItemFileAction(
   );
   if (result.error) return result;
 
+  if (loaded.context.item.visibility === "public") await invalidatePublicItem(itemId, user.id);
   revalidateTemplatePaths(itemId);
   return result;
 }
@@ -568,6 +576,11 @@ export async function saveItemFileAsCopyAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated." };
 
+  const rateLimit = await rateLimitUser("new-version", user.id, 20);
+  if (!rateLimit.allowed) {
+    return { error: "Too many new versions — please wait before trying again." };
+  }
+
   const loaded = await loadEditableContext(supabase, user.id, parsed.data);
   if (!loaded.context) return { error: loaded.error ?? "Could not create copy." };
   const { item } = loaded.context;
@@ -583,6 +596,9 @@ export async function saveItemFileAsCopyAction(
   );
   if (result.error || !result.newItemId) return result;
 
+  if (parsed.data.visibility === "public") {
+    await invalidatePublicItem(result.newItemId, user.id);
+  }
   revalidateTemplatePaths(itemId, result.newItemId);
   return result;
 }
@@ -641,6 +657,11 @@ export async function saveVisualEditsAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated." };
 
+  const rateLimit = await rateLimitUser("new-version", user.id, 20);
+  if (!rateLimit.allowed) {
+    return { error: "Too many new versions — please wait before trying again." };
+  }
+
   const loaded = await loadVisualHtmlContext(supabase, user.id, parsed.data, { ownerOnly: true });
   if (!loaded.context) return { error: loaded.error ?? "Could not save visual changes." };
 
@@ -659,6 +680,7 @@ export async function saveVisualEditsAction(
   );
   if (result.error) return result;
 
+  if (loaded.context.item.visibility === "public") await invalidatePublicItem(itemId, user.id);
   revalidateTemplatePaths(itemId);
   return result;
 }
@@ -691,6 +713,11 @@ export async function saveVisualEditsAsCopyAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated." };
 
+  const rateLimit = await rateLimitUser("new-version", user.id, 20);
+  if (!rateLimit.allowed) {
+    return { error: "Too many new versions — please wait before trying again." };
+  }
+
   const loaded = await loadVisualHtmlContext(supabase, user.id, parsed.data);
   if (!loaded.context) return { error: loaded.error ?? "Could not create copy." };
 
@@ -711,6 +738,9 @@ export async function saveVisualEditsAsCopyAction(
   );
   if (result.error || !result.newItemId) return result;
 
+  if (parsed.data.visibility === "public") {
+    await invalidatePublicItem(result.newItemId, user.id);
+  }
   revalidateTemplatePaths(itemId, result.newItemId);
   return result;
 }

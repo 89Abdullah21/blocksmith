@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { createClient } from "@/lib/supabase/server";
+import { rateLimitIp, rateLimitUser } from "@/lib/rate-limit";
 import { bakeVisualTextOverrides, hasVisualTextOverrides } from "@/lib/visual-editor/text";
 import type { FileManifestEntry, Item, ItemVersion } from "@/types/database";
 
@@ -27,6 +28,16 @@ export async function GET(
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  const rateLimit = user
+    ? await rateLimitUser("zip-download", user.id, 30)
+    : await rateLimitIp("zip-download", request, 15);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many downloads — please wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSec) } },
+    );
+  }
 
   const { data: rawItem } = await supabase
     .from("items")

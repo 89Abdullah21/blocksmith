@@ -16,7 +16,7 @@ import {
   Tag,
   Code2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -105,9 +105,7 @@ export default async function ItemDetailPage({
   const { version: requestedVersionId, tab: requestedTab } = await searchParams;
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) return null;
 
   const { data: rawItem } = await supabase

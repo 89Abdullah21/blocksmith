@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { LibraryList } from "@/components/library/library-list";
 import { LibraryFilters } from "@/components/library/library-filters";
@@ -73,9 +73,7 @@ export default async function LibraryPage({
 }) {
   const params = await searchParams;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) return null;
 
   const items = await getItems(user.id, params);

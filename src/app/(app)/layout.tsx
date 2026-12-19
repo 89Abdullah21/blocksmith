@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { CommandPalette } from "@/components/shared/command-palette";
 import { Atmosphere } from "@/components/shared/atmosphere";
@@ -22,9 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
 
   if (!user) {
     redirect("/login");

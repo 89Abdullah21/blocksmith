@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { invalidatePublicItem } from "@/lib/cache";
 
 export async function moderateReportAction(
   reportId: string,
@@ -38,6 +39,8 @@ export async function moderateReportAction(
       .from("items")
       .update({ deleted_at: new Date().toISOString(), visibility: "private" })
       .eq("id", itemId);
+    // Owner is unknown here, so this clears every cached profile item list.
+    await invalidatePublicItem(itemId, null);
   }
 
   revalidatePath("/admin/reports");

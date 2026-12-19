@@ -158,12 +158,14 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
-| Variable                        | Exposure        | Purpose                                   |
-| :------------------------------ | :-------------- | :---------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Browser         | Supabase project endpoint                 |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser         | Public API key, protected by RLS          |
-| `SUPABASE_SERVICE_ROLE_KEY`     | **Server only** | Privileged operations — never expose this |
-| `NEXT_PUBLIC_SITE_URL`          | Browser         | Canonical site URL used for redirects     |
+| Variable                            | Exposure        | Purpose                                                                                                            |
+| :---------------------------------- | :-------------- | :----------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`          | Browser         | Supabase project endpoint                                                                                          |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`     | Browser         | Public API key, protected by RLS                                                                                   |
+| `SUPABASE_SERVICE_ROLE_KEY`         | **Server only** | Privileged operations — never expose this                                                                          |
+| `NEXT_PUBLIC_SITE_URL`              | Browser         | Canonical site URL used for redirects                                                                              |
+| `REDIS_URL` _(optional)_            | **Server only** | Redis for rate limiting, caching and the export queue — see [Redis & background worker](#redis--background-worker) |
+| `EXPORT_QUEUE_ENABLED` _(optional)_ | **Server only** | `true` to build site exports in the background worker (default `false`)                                            |
 
 ### 4 · Run database migrations
 
@@ -175,7 +177,9 @@ In the Supabase dashboard, open **SQL Editor** and run each file in order:
 4. [`004_rate_limits.sql`](supabase/migrations/004_rate_limits.sql)
 5. [`005_grants.sql`](supabase/migrations/005_grants.sql)
 6. [`006_notifications.sql`](supabase/migrations/006_notifications.sql)
-7. [`seed.sql`](supabase/seed.sql) — default categories
+7. [`007_rate_limit_fix.sql`](supabase/migrations/007_rate_limit_fix.sql) — rate limiter used when Redis is not configured
+8. [`008_exports_bucket.sql`](supabase/migrations/008_exports_bucket.sql) — private bucket for queued site exports (only needed with `EXPORT_QUEUE_ENABLED=true`)
+9. [`seed.sql`](supabase/seed.sql) — default categories
 
 Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
 
@@ -281,17 +285,19 @@ tests/
 
 ## Scripts
 
-| Command              | Description                        |
-| :------------------- | :--------------------------------- |
-| `npm run dev`        | Start the development server       |
-| `npm run build`      | Create a production build          |
-| `npm run start`      | Serve the production build         |
-| `npm run lint`       | Run ESLint (zero warnings allowed) |
-| `npm run typecheck`  | Type-check with `tsc --noEmit`     |
-| `npm run test`       | Run Vitest unit tests              |
-| `npm run test:watch` | Run unit tests in watch mode       |
-| `npm run test:e2e`   | Run Playwright end-to-end tests    |
-| `npm run format`     | Format the repo with Prettier      |
+| Command              | Description                           |
+| :------------------- | :------------------------------------ |
+| `npm run dev`        | Start the development server          |
+| `npm run build`      | Create a production build             |
+| `npm run start`      | Serve the production build            |
+| `npm run worker`     | Run the site-export background worker |
+| `npm run worker:dev` | Run the worker and restart on changes |
+| `npm run lint`       | Run ESLint (zero warnings allowed)    |
+| `npm run typecheck`  | Type-check with `tsc --noEmit`        |
+| `npm run test`       | Run Vitest unit tests                 |
+| `npm run test:watch` | Run unit tests in watch mode          |
+| `npm run test:e2e`   | Run Playwright end-to-end tests       |
+| `npm run format`     | Format the repo with Prettier         |
 
 ---
 
@@ -316,12 +322,14 @@ a locked-down iframe. Site exports use the same renderer, so what you preview is
 3. Add the environment variables under **Project Settings → Environment Variables** for **Production**
    and **Preview**:
 
-   | Variable                        | Value                               |
-   | :------------------------------ | :---------------------------------- |
-   | `NEXT_PUBLIC_SUPABASE_URL`      | `https://<project-ref>.supabase.co` |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable / anon key     |
-   | `SUPABASE_SERVICE_ROLE_KEY`     | Supabase secret / service-role key  |
-   | `NEXT_PUBLIC_SITE_URL`          | `https://your-domain.com`           |
+   | Variable                            | Value                                         |
+   | :---------------------------------- | :-------------------------------------------- |
+   | `NEXT_PUBLIC_SUPABASE_URL`          | `https://<project-ref>.supabase.co`           |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY`     | Supabase publishable / anon key               |
+   | `SUPABASE_SERVICE_ROLE_KEY`         | Supabase secret / service-role key            |
+   | `NEXT_PUBLIC_SITE_URL`              | `https://your-domain.com`                     |
+   | `REDIS_URL` _(optional)_            | Upstash `rediss://…` URL                      |
+   | `EXPORT_QUEUE_ENABLED` _(optional)_ | `true` only once the export worker is running |
 
 4. Deploy — or choose **Redeploy** if the variables were added after the last build.
 
@@ -356,6 +364,56 @@ If `supabaseConfigured` is `false`, the Supabase variables were not present duri
 | Notifications page asks for a database step                   | Run [`006_notifications.sql`](supabase/migrations/006_notifications.sql) in the SQL Editor                      |
 | `redirect_uri_mismatch` on sign-in                            | Add the Supabase callback URL to the provider and the site URL to Supabase's allowed redirects                  |
 | Queries return empty data                                     | Check RLS policies and confirm the user is authenticated                                                        |
+
+---
+
+## Redis & background worker
+
+Redis is **optional**. Without `REDIS_URL` the app behaves exactly as before: rate limits use the
+Postgres function from `007_rate_limit_fix.sql`, nothing is cached, and site exports are built inside
+the request. With Redis:
+
+- **Rate limiting** uses Redis counters (falls back to Postgres if Redis is unreachable).
+- **Caching**: the Explore feed, public template pages and public profiles are cached for 1–2 minutes.
+  Only data that is identical for every viewer is cached.
+- **Background exports** (opt-in): with `EXPORT_QUEUE_ENABLED=true`, `POST /api/sites/[siteId]/export`
+  queues a BullMQ job and the dialog polls until the ZIP is ready. Any Redis or queue error falls back
+  to building the export inline.
+
+### Local setup (macOS)
+
+```bash
+brew install redis
+brew services start redis        # redis-cli ping  ->  PONG
+```
+
+Add to `.env.local`:
+
+```dotenv
+REDIS_URL=redis://localhost:6379
+EXPORT_QUEUE_ENABLED=true        # optional: only if you want to try the export worker
+```
+
+Then run the app and, for background exports, the worker in a second terminal:
+
+```bash
+npm run dev
+npm run worker:dev               # loads .env.local itself
+```
+
+### Production
+
+- **Redis:** use a managed Redis such as [Upstash](https://upstash.com) and set `REDIS_URL` to its
+  TLS URL (`rediss://default:<password>@<host>:6379`) on Vercel.
+- **Worker:** `worker/export-worker.ts` is a long-lived process, which Vercel cannot host. Run it on
+  Railway, Render, Fly.io or similar from this repository:
+  - Install with `npm ci` (dev dependencies included: the worker runs through `tsx`).
+  - Start command: `npm run worker`.
+  - Environment: `REDIS_URL` (same Redis as the app), `NEXT_PUBLIC_SUPABASE_URL`,
+    `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
+  - It shuts down gracefully on `SIGTERM`, finishing active jobs first.
+- **Order:** apply `008_exports_bucket.sql`, deploy the worker, and only then set
+  `EXPORT_QUEUE_ENABLED=true` on Vercel and redeploy. Until then exports keep running inline.
 
 ---
 

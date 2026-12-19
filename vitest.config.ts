@@ -14,6 +14,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "./src"),
+      "server-only": resolve(__dirname, "./tests/unit/stubs/server-only.ts"),
     },
   },
 });

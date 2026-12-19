@@ -8,6 +8,49 @@ import { renderPage, resolveSiteSections } from "@/lib/sites/render-page";
 import type { SiteFragmentMap } from "@/lib/sites/render-page";
 import type { SiteTheme, SiteSection } from "@/types/database";
 
+const POLL_INTERVAL_MS = 1500;
+const POLL_TIMEOUT_MS = 2 * 60 * 1000;
+
+type ExportJobStatus = {
+  state?: string;
+  progress?: number;
+  url?: string;
+  filename?: string;
+  error?: string;
+};
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+}
+
+async function readError(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await response.json()) as { error?: string };
+    return data.error ?? fallback;
+  } catch {
+    // Use the default message when the response has no JSON body.
+    return fallback;
+  }
+}
+
+function downloadUrl(href: string, filename: string) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = filename;
+  a.rel = "noopener";
+  a.click();
+}
+
 interface ExportDialogProps {
   siteId: string;
   siteName: string;
@@ -26,30 +69,69 @@ export function ExportDialog({
   onClose,
 }: ExportDialogProps) {
   const [exporting, setExporting] = React.useState(false);
+  const [progressLabel, setProgressLabel] = React.useState<string | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
+
+  // Stop polling a queued export when the dialog closes (unmounts).
+  React.useEffect(() => () => abortRef.current?.abort(), []);
 
   const exportHtml = React.useMemo(() => {
     const resolved = resolveSiteSections(sections, fragments);
     return renderPage(theme, resolved, { mode: "export" });
   }, [theme, sections, fragments]);
 
+  // Queue mode: poll the job until it completes, then return its signed URL.
+  async function waitForExportJob(
+    jobId: string,
+    signal: AbortSignal,
+  ): Promise<{ url: string; filename?: string }> {
+    const deadline = Date.now() + POLL_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      await wait(POLL_INTERVAL_MS, signal);
+      const response = await fetch(`/api/sites/${siteId}/export/${jobId}`, {
+        cache: "no-store",
+        signal,
+      });
+      if (response.status === 503) continue; // status briefly unavailable: keep trying
+      if (!response.ok) throw new Error(await readError(response, "Export failed"));
+
+      const status = (await response.json()) as ExportJobStatus;
+      if (status.state === "completed" && status.url) {
+        return { url: status.url, filename: status.filename };
+      }
+      if (status.state === "failed") throw new Error(status.error ?? "Export failed");
+      const progress = typeof status.progress === "number" ? Math.round(status.progress) : 0;
+      setProgressLabel(progress > 0 ? `Preparing export… ${progress}%` : "Preparing export…");
+    }
+    throw new Error("The export is taking longer than expected. Please try again.");
+  }
+
   async function handleExportZip() {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setExporting(true);
+    setProgressLabel(null);
     try {
       const response = await fetch(`/api/sites/${siteId}/export`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: siteName, theme, sections }),
+        signal: controller.signal,
       });
 
       if (!response.ok) {
-        let message = "Export failed";
-        try {
-          const data = (await response.json()) as { error?: string };
-          if (data.error) message = data.error;
-        } catch {
-          // Use the default message when the response has no JSON body.
-        }
-        throw new Error(message);
+        throw new Error(await readError(response, "Export failed"));
+      }
+
+      if (response.status === 202) {
+        const { jobId } = (await response.json()) as { jobId: string };
+        setProgressLabel("Preparing export…");
+        const result = await waitForExportJob(jobId, controller.signal);
+        const fallbackName = `${siteName.replace(/[^a-z0-9]/gi, "-").toLowerCase() || "site"}.zip`;
+        downloadUrl(result.url, result.filename ?? fallbackName);
+        toast.success("Site exported!");
+        return;
       }
 
       const blob = await response.blob();
@@ -66,9 +148,13 @@ export function ExportDialog({
       URL.revokeObjectURL(url);
       toast.success("Site exported!");
     } catch (err) {
+      if (controller.signal.aborted) return; // dialog closed or export restarted
       toast.error("Export failed: " + (err instanceof Error ? err.message : String(err)));
     } finally {
-      setExporting(false);
+      if (abortRef.current === controller) {
+        setExporting(false);
+        setProgressLabel(null);
+      }
     }
   }
 
@@ -133,7 +219,7 @@ export function ExportDialog({
         <div className="flex gap-3">
           <Button className="flex-1 gap-2" onClick={handleExportZip} disabled={exporting}>
             <Download className="h-4 w-4" />
-            {exporting ? "Exporting…" : "Download ZIP"}
+            {exporting ? (progressLabel ?? "Exporting…") : "Download ZIP"}
           </Button>
           <Button variant="outline" className="gap-2" onClick={handleCopyHtml}>
             <Copy className="h-4 w-4" />

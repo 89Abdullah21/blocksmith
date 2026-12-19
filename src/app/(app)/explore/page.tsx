@@ -16,6 +16,7 @@ import {
   Layers,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { cached, cacheKeys } from "@/lib/cache";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -113,7 +114,16 @@ function categoryOf(item: FeedItem): CategoryKey {
   return (item.slot as CategoryKey | null) ?? "other";
 }
 
+// Cached for 60s per filter/search combination. Safe to share across viewers:
+// the query only returns public, non-deleted items and selects no per-user
+// fields. Publish/delete/new-version actions invalidate it; like/save counts
+// may lag by up to the TTL.
 async function getFeedItems(params: SearchParams): Promise<FeedItem[]> {
+  const key = cacheKeys.exploreFeed([params.kind ?? null, params.q ?? null, params.sort ?? null]);
+  return cached(key, 60, () => loadFeedItems(params));
+}
+
+async function loadFeedItems(params: SearchParams): Promise<FeedItem[]> {
   const supabase = await createClient();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type { ItemVersion, FileManifestEntry } from "@/types/database";
 import { validateBlock } from "@/lib/blocks/validate";
+import { rateLimitUser } from "@/lib/rate-limit";
+import { invalidatePublicItem } from "@/lib/cache";
 
 
 export async function restoreVersionAction(
@@ -15,6 +17,11 @@ export async function restoreVersionAction(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
+
+  const rateLimit = await rateLimitUser("new-version", user.id, 20);
+  if (!rateLimit.allowed) {
+    return { error: "Too many new versions — please wait before trying again." };
+  }
 
   // Verify ownership
   const { data: rawItem } = await supabase
@@ -96,6 +103,7 @@ export async function restoreVersionAction(
     .eq("id", itemId)
     .eq("owner_id", user.id);
 
+  await invalidatePublicItem(itemId, user.id);
   revalidatePath(`/library/${itemId}`);
   return { newVersionId };
 }
@@ -165,6 +173,7 @@ export async function checkBuilderReadyAction(
       .update({ is_builder_ready: true })
       .eq("id", itemId)
       .eq("owner_id", user.id);
+    await invalidatePublicItem(itemId, user.id);
     revalidatePath(`/library/${itemId}`);
     return { isReady: true, issues: result.warnings };
   }

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { SiteComposer } from "@/components/builder/site-composer";
 import type { ComposerTemplate } from "@/components/builder/site-composer";
 import type { Item, Profile } from "@/types/database";
@@ -27,9 +27,7 @@ const ITEM_FIELDS =
 
 export default async function NewSitePage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) redirect("/login");
 
   const [ownRes, publicRes, profileRes, savesRes, favoritesRes] = await Promise.all([

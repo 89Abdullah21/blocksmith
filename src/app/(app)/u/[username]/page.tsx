@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { User, Globe, Boxes, Library, Heart, Bookmark } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { cached, cacheKeys } from "@/lib/cache";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/utils";
@@ -30,28 +31,34 @@ export default async function UserProfilePage({
   const { username } = await params;
   const supabase = await createClient();
 
-  const { data: rawProfile } = await supabase
-    .from("profiles")
-    .select("id, username, display_name, avatar_url, bio")
-    .eq("username", username)
-    .single();
-
-  const profile = rawProfile as ProfileRow | null;
+  // Both reads below are cached for 120s. Safe to share across viewers: the
+  // profile columns are public (RLS lets everyone read profiles) and the item
+  // list only contains public, non-deleted items. Profile edits invalidate the
+  // profile key; publish/delete/new-version actions invalidate the items key.
+  const profile = await cached(cacheKeys.profile(username), 120, async () => {
+    const { data: rawProfile } = await supabase
+      .from("profiles")
+      .select("id, username, display_name, avatar_url, bio")
+      .eq("username", username)
+      .single();
+    return rawProfile as ProfileRow | null;
+  });
   if (!profile) notFound();
 
-  const { data: rawItems } = await supabase
-    .from("items")
-    .select(
-      "id, name, description, kind, slot, tags, is_builder_ready, save_count, like_count, updated_at",
-    )
-    .eq("owner_id", profile.id)
-    .eq("visibility", "public")
-    .not("current_version_id", "is", null)
-    .is("deleted_at", null)
-    .order("save_count", { ascending: false })
-    .limit(48);
-
-  const items = (rawItems ?? []) as ItemRow[];
+  const items = await cached(cacheKeys.profileItems(profile.id), 120, async () => {
+    const { data: rawItems } = await supabase
+      .from("items")
+      .select(
+        "id, name, description, kind, slot, tags, is_builder_ready, save_count, like_count, updated_at",
+      )
+      .eq("owner_id", profile.id)
+      .eq("visibility", "public")
+      .not("current_version_id", "is", null)
+      .is("deleted_at", null)
+      .order("save_count", { ascending: false })
+      .limit(48);
+    return (rawItems ?? []) as ItemRow[];
+  });
 
   return (
     <div className="space-y-6">

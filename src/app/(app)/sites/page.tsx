@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus, Monitor, Lock } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getClaimsUser } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/utils";
@@ -12,9 +12,7 @@ type SiteRow = Pick<Site, "id" | "name" | "updated_at" | "created_at">;
 
 export default async function SitesPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getClaimsUser(supabase);
   if (!user) return null;
 
   const { data: rawSites } = await supabase
