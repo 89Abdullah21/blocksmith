@@ -1,3 +1,5 @@
+import type { VisualOverrides } from "@/lib/visual-editor/types";
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type ItemKind = "block" | "snippet";
@@ -430,4 +432,6 @@ export interface SiteSection {
   versionId: string;
   hidden: boolean;
   content: Record<string, unknown>;
+  /** Per-section visual style/text edits made in the site composer or builder. */
+  visual?: VisualOverrides | null;
 }

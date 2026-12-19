@@ -4,11 +4,20 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_THEME } from "@/lib/constants";
+import { sanitizeSiteVisualOverrides } from "@/lib/sites/visual";
 import type { SiteTheme, SiteSection } from "@/types/database";
+
+const visualInputSchema = z
+  .object({
+    styles: z.array(z.unknown()).max(80).optional(),
+    texts: z.array(z.unknown()).max(80).optional(),
+  })
+  .optional();
 
 const templateSectionSchema = z.object({
   itemId: z.string().uuid(),
   versionId: z.string().uuid(),
+  visual: visualInputSchema,
 });
 
 const createFromTemplatesSchema = z.object({
@@ -70,14 +79,19 @@ export async function createSiteFromTemplatesAction(
       return { error: "You do not have access to one of the selected templates." };
     }
 
-    sections.push({
+    const visualResult = sanitizeSiteVisualOverrides(requested.visual);
+    if ("error" in visualResult) return { error: visualResult.error };
+
+    const section: SiteSection = {
       id: `section-${index}`,
       slot: item.slot ?? "other",
       itemId: item.id,
       versionId: item.current_version_id,
       hidden: false,
       content: {},
-    });
+    };
+    if (visualResult.visual) section.visual = visualResult.visual;
+    sections.push(section);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -127,10 +141,24 @@ export async function saveSiteAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
+  let nextPatch = patch;
+  if (patch.sections) {
+    const sanitizedSections: SiteSection[] = [];
+    for (const section of patch.sections) {
+      const visualResult = sanitizeSiteVisualOverrides(section.visual);
+      if ("error" in visualResult) return { error: visualResult.error };
+      const cleaned: SiteSection = { ...section };
+      if (visualResult.visual) cleaned.visual = visualResult.visual;
+      else delete cleaned.visual;
+      sanitizedSections.push(cleaned);
+    }
+    nextPatch = { ...patch, sections: sanitizedSections };
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase as any)
     .from("sites")
-    .update(patch)
+    .update(nextPatch)
     .eq("id", siteId)
     .eq("owner_id", user.id);
 

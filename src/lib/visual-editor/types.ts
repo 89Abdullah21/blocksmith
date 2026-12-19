@@ -17,6 +17,12 @@ export interface VisualTextRule {
   text: string;
 }
 
+/** Style and text edits scoped to one section of a site. */
+export interface VisualOverrides {
+  styles: VisualStyleRule[];
+  texts: VisualTextRule[];
+}
+
 export interface VisualAncestor {
   selector: string;
   tag: string;
@@ -25,6 +31,8 @@ export interface VisualAncestor {
 
 export interface VisualSelectedElement {
   selector: string;
+  /** Present when editing inside a site section wrapper (`[data-section-id]`). */
+  sectionId?: string;
   tag: string;
   kind: VisualElementKind;
   label: string;

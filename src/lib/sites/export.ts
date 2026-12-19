@@ -747,6 +747,7 @@ export async function buildSiteExport(input: SiteExportInput): Promise<SiteExpor
         blockJson: starter.blockJson,
         content: section.content,
         hidden: false,
+        visual: section.visual,
       });
     } else {
       const template = input.templates[section.versionId];
@@ -767,6 +768,7 @@ export async function buildSiteExport(input: SiteExportInput): Promise<SiteExpor
         content: section.content,
         hidden: false,
         raw,
+        visual: section.visual,
       });
     }
 

@@ -121,4 +121,40 @@ describe("resolveSiteSections with library fragments", () => {
     const html = renderPage(DEFAULT_THEME as SiteTheme, resolved, { mode: "preview" });
     expect(html).not.toContain("hidden-marker");
   });
+
+  it("renders site-scoped visual style and text overrides in the preview", () => {
+    const versionId = "22222222-2222-4222-8222-222222222222";
+    const fragments = {
+      [versionId]: {
+        html: '<section class="hero"><h1>Original title</h1><a class="btn">Old CTA</a></section>',
+        blockJson: null,
+      },
+    };
+    const renderedSection = section({
+      id: "section-0",
+      visual: {
+        styles: [
+          {
+            selector: ":scope > section:nth-of-type(1) > a:nth-of-type(1)",
+            styles: { "background-color": "#123456" },
+          },
+        ],
+        texts: [
+          {
+            selector: ":scope > section:nth-of-type(1) > a:nth-of-type(1)",
+            text: "Preview CTA",
+          },
+        ],
+      },
+    });
+    const resolved = resolveSiteSections([renderedSection], fragments);
+    const html = renderPage(DEFAULT_THEME as SiteTheme, resolved, { mode: "preview" });
+
+    expect(html).toContain('<div data-section-id="section-0">');
+    expect(html).toContain('<section class="hero" data-bs-section="section-0">');
+    expect(html).toContain('<a class="btn">Preview CTA</a>');
+    expect(html).not.toContain("Old CTA");
+    expect(html).toContain('[data-bs-section="section-0"] > a:nth-of-type(1)');
+    expect(html).toContain("background-color: #123456 !important;");
+  });
 });

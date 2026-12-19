@@ -288,4 +288,58 @@ describe("buildSiteExport", () => {
     expect(html).not.toContain("scripts.js");
     expect(html).toContain("Quiet");
   });
+
+  it("applies site-scoped visual style and text edits to the exported site", async () => {
+    const versionId = "22222222-2222-4222-8222-222222222222";
+    const template = makeTemplate(
+      {
+        "block.html": `<!doctype html>
+<html>
+<head>
+  <style>.hero { color: red; }</style>
+</head>
+<body>
+  <section class="hero">
+    <h1>Original title</h1>
+    <a class="btn" href="#">Old CTA</a>
+  </section>
+</body>
+</html>`,
+      },
+      "block.html",
+    );
+    const selector = ":scope > section:nth-of-type(1) > a:nth-of-type(1)";
+
+    const bundle = await buildSiteExport({
+      name: "Visual Site",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections: [
+        section({
+          id: "section-0",
+          visual: {
+            styles: [
+              {
+                selector,
+                styles: { "background-color": "#0f172a", "border-radius": "8px" },
+              },
+            ],
+            texts: [{ selector, text: "Get started" }],
+          },
+        }),
+      ],
+      templates: { [versionId]: template },
+    });
+
+    const html = textFile(bundle, "index.html");
+    const styles = textFile(bundle, "styles.css");
+
+    expect(html).toContain('<a class="btn" href="#">Get started</a>');
+    expect(html).not.toContain("Old CTA");
+    expect(html).not.toContain("<style");
+    expect(html).toContain('data-bs-section="section-0"');
+    expect(styles).toContain(".hero { color: red; }");
+    expect(styles).toContain('[data-bs-section="section-0"] > a:nth-of-type(1)');
+    expect(styles).toContain("background-color: #0f172a !important;");
+    expect(styles).toContain("border-radius: 8px !important;");
+  });
 });
