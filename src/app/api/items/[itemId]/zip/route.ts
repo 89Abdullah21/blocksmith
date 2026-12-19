@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { createClient } from "@/lib/supabase/server";
+import { bakeVisualTextOverrides, hasVisualTextOverrides } from "@/lib/visual-editor/text";
 import type { FileManifestEntry, Item, ItemVersion } from "@/types/database";
 
 type ItemRow = Pick<Item, "id" | "owner_id" | "current_version_id" | "visibility" | "name">;
@@ -71,7 +72,16 @@ export async function GET(
         .from("item-files")
         .download(`${version.storage_prefix}/${entry.path}`);
       if (!data) return;
-      zip.file(zipPath, await data.arrayBuffer());
+      const buffer = await data.arrayBuffer();
+      if (/\.html?$/i.test(entry.path) || entry.mime === "text/html") {
+        const html = new TextDecoder().decode(buffer);
+        if (hasVisualTextOverrides(html)) {
+          zip.file(zipPath, new TextEncoder().encode(bakeVisualTextOverrides(html)));
+          added += 1;
+          return;
+        }
+      }
+      zip.file(zipPath, buffer);
       added += 1;
     }),
   );

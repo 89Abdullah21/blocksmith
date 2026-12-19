@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { bakeVisualTextOverrides, hasVisualTextOverrides } from "@/lib/visual-editor/text";
 import type { Item, ItemVersion } from "@/types/database";
 
 type ItemRow = Pick<Item, "id" | "owner_id" | "current_version_id" | "visibility">;
@@ -61,7 +62,14 @@ export async function GET(
   }
 
   const buffer = await fileData.arrayBuffer();
-  return new NextResponse(buffer, {
+  let body: BodyInit = buffer;
+  if (/\.html?$/i.test(entry.path) || entry.mime === "text/html") {
+    const html = new TextDecoder().decode(buffer);
+    if (hasVisualTextOverrides(html)) {
+      body = bakeVisualTextOverrides(html);
+    }
+  }
+  return new NextResponse(body, {
     headers: {
       "Content-Type": entry.mime,
       "Cache-Control": "private, max-age=300",

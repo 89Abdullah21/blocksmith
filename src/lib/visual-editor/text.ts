@@ -608,6 +608,18 @@ export function applyStoredVisualTextOverrides(html: string): string {
   return applyVisualTextRules(html, rules);
 }
 
+/**
+ * Apply stored text edits directly to the markup and remove the managed rule
+ * block. Used for downloaded/exported template files so they show the edited
+ * text without needing the editor runtime.
+ */
+export function bakeVisualTextOverrides(html: string): string {
+  if (!hasVisualTextOverrides(html)) return html;
+  const applied = applyStoredVisualTextOverrides(html);
+  const stripped = applyVisualTextOverrides(applied, []);
+  return "html" in stripped ? stripped.html : applied;
+}
+
 export function hasVisualTextOverrides(html: string): boolean {
   return UNSAFE_ATTRIBUTES_RE.test(html);
 }

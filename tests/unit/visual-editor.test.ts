@@ -12,6 +12,7 @@ import {
 import {
   applyStoredVisualTextOverrides,
   applyVisualTextOverrides,
+  bakeVisualTextOverrides,
   extractVisualTextOverrides,
   hasVisualTextOverrides,
 } from "@/lib/visual-editor/text";
@@ -253,6 +254,24 @@ describe("visual editor text overrides", () => {
     );
     if (!("html" in withId)) throw new Error("unexpected error");
     expect(applyStoredVisualTextOverrides(withId.html)).toContain(">Hello there</h1>");
+  });
+
+  it("bakes text edits into downloaded HTML and removes the rule block", () => {
+    const saved = `<!doctype html><html><body>
+<section><h1>Old heading</h1><p>Old paragraph</p></section>
+</body></html>
+<script type="application/json" data-bs-visual-text="1">
+[{"selector":"body > section:nth-of-type(1) > h1:nth-of-type(1)","text":"New & improved heading"}]
+</script>`;
+    const baked = bakeVisualTextOverrides(saved);
+    expect(baked).toContain("<h1>New &amp; improved heading</h1>");
+    expect(baked).not.toContain("Old heading");
+    expect(baked).not.toContain("data-bs-visual-text");
+  });
+
+  it("leaves HTML without visual text edits untouched", () => {
+    const html = "<!doctype html><html><body><h1>Plain</h1></body></html>";
+    expect(bakeVisualTextOverrides(html)).toBe(html);
   });
 
   it("applies text edits when sections are rendered for a site", () => {
