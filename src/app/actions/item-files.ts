@@ -6,8 +6,11 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { LIMITS } from "@/lib/constants";
 import { isEditableFilePath } from "@/lib/files/editable";
+import { applyVisualOverrides } from "@/lib/visual-editor/css";
+import { isVisualEditableHtmlPath } from "@/lib/visual-editor/schema";
 import { validateBlock } from "@/lib/blocks/validate";
 import type { BlockJson, FileManifestEntry } from "@/types/database";
+import type { VisualStyleRule } from "@/lib/visual-editor/types";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -22,6 +25,20 @@ const saveFileSchema = editableFileSchema.extend({
 });
 
 const saveCopySchema = saveFileSchema.extend({
+  newName: z.string().trim().min(1, "A name is required.").max(LIMITS.MAX_NAME_LENGTH),
+  visibility: z.enum(["private", "public"]),
+});
+
+const visualOverrideSchema = z.object({
+  selector: z.string(),
+  styles: z.record(z.string(), z.string()),
+});
+
+const saveVisualSchema = editableFileSchema.extend({
+  overrides: z.array(visualOverrideSchema).max(80),
+});
+
+const saveVisualCopySchema = saveVisualSchema.extend({
   newName: z.string().trim().min(1, "A name is required.").max(LIMITS.MAX_NAME_LENGTH),
   visibility: z.enum(["private", "public"]),
 });
@@ -279,6 +296,212 @@ export async function getItemFileContentAction(
   };
 }
 
+interface SaveVersionResult {
+  versionId?: string;
+  versionNumber?: number;
+  error?: string;
+}
+
+interface SaveCopyResult {
+  newItemId?: string;
+  error?: string;
+}
+
+function revalidateTemplatePaths(itemId: string, extraItemId?: string): void {
+  revalidatePath("/library");
+  revalidatePath(`/library/${itemId}`);
+  if (extraItemId) revalidatePath(`/library/${extraItemId}`);
+  revalidatePath("/explore");
+  revalidatePath(`/explore/${itemId}`);
+  if (extraItemId) revalidatePath(`/explore/${extraItemId}`);
+  revalidatePath("/dashboard");
+}
+
+async function createEditedVersion(
+  supabase: SupabaseServerClient,
+  userId: string,
+  context: LoadedEditContext,
+  content: string,
+  changelog: string,
+): Promise<SaveVersionResult> {
+  const { item, version, manifest, entry } = context;
+  const bytes = new TextEncoder().encode(content);
+  const built = buildEditedManifest(manifest, entry, bytes);
+  if ("error" in built) return { error: built.error };
+
+  const { data: rawLatest } = await supabase
+    .from("item_versions")
+    .select("number")
+    .eq("item_id", item.id)
+    .order("number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const latestNumber = (rawLatest as { number: number } | null)?.number ?? version.number;
+  const nextNumber = latestNumber + 1;
+  const newPrefix = `${userId}/${item.id}/${nextNumber}`;
+
+  let uploaded: string[];
+  try {
+    uploaded = await copyVersionFiles(supabase, {
+      sourcePrefix: version.storage_prefix,
+      destPrefix: newPrefix,
+      manifest: built.manifest,
+      editedPath: entry.path,
+      editedBytes: bytes,
+      editedMime: entry.mime,
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not copy template files." };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data: newVersionData, error: insertError } = await sb
+    .from("item_versions")
+    .insert({
+      item_id: item.id,
+      number: nextNumber,
+      changelog: changelog.slice(0, LIMITS.MAX_CHANGELOG_LENGTH),
+      storage_prefix: newPrefix,
+      file_manifest: built.manifest,
+      block_json: version.block_json ?? null,
+      created_by: userId,
+    })
+    .select("id")
+    .single();
+
+  if (insertError || !newVersionData) {
+    await removeStoragePaths(supabase, uploaded);
+    return { error: insertError?.message ?? "Failed to create a new version." };
+  }
+
+  const newVersionId = (newVersionData as { id: string }).id;
+  const isBuilderReady = await computeBuilderReady(
+    supabase,
+    item.kind,
+    built.manifest,
+    newPrefix,
+    item.is_builder_ready,
+    entry.path,
+  );
+
+  const { error: updateError } = await sb
+    .from("items")
+    .update({ current_version_id: newVersionId, is_builder_ready: isBuilderReady })
+    .eq("id", item.id)
+    .eq("owner_id", userId);
+
+  if (updateError) {
+    await removeStoragePaths(supabase, uploaded);
+    return { error: updateError.message };
+  }
+
+  return { versionId: newVersionId, versionNumber: nextNumber };
+}
+
+async function createEditedCopy(
+  supabase: SupabaseServerClient,
+  userId: string,
+  context: LoadedEditContext,
+  content: string,
+  newName: string,
+  visibility: "private" | "public",
+  changelog: string,
+): Promise<SaveCopyResult> {
+  const { item, version, manifest, entry, isOwner } = context;
+  const bytes = new TextEncoder().encode(content);
+  const built = buildEditedManifest(manifest, entry, bytes);
+  if ("error" in built) return { error: built.error };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const { data: newItemData, error: itemError } = await sb
+    .from("items")
+    .insert({
+      owner_id: userId,
+      kind: item.kind,
+      slot: item.slot,
+      name: newName,
+      description: item.description,
+      category_id: isOwner ? item.category_id : null,
+      tags: item.tags,
+      technologies: item.technologies,
+      visibility,
+      license: item.license,
+      forked_from_item_id: item.id,
+      forked_from_version_id: version.id,
+      is_builder_ready: false,
+    })
+    .select("id")
+    .single();
+
+  if (itemError || !newItemData) {
+    return { error: itemError?.message ?? "Failed to create the new template." };
+  }
+
+  const newItemId = (newItemData as { id: string }).id;
+  const newPrefix = `${userId}/${newItemId}/1`;
+
+  let uploaded: string[];
+  try {
+    uploaded = await copyVersionFiles(supabase, {
+      sourcePrefix: version.storage_prefix,
+      destPrefix: newPrefix,
+      manifest: built.manifest,
+      editedPath: entry.path,
+      editedBytes: bytes,
+      editedMime: entry.mime,
+    });
+  } catch (error) {
+    await sb.from("items").delete().eq("id", newItemId).eq("owner_id", userId);
+    return { error: error instanceof Error ? error.message : "Could not copy template files." };
+  }
+
+  const isBuilderReady = await computeBuilderReady(
+    supabase,
+    item.kind,
+    built.manifest,
+    newPrefix,
+    item.is_builder_ready,
+    entry.path,
+  );
+
+  const { data: newVersionData, error: versionError } = await sb
+    .from("item_versions")
+    .insert({
+      item_id: newItemId,
+      number: 1,
+      changelog: changelog.slice(0, LIMITS.MAX_CHANGELOG_LENGTH),
+      storage_prefix: newPrefix,
+      file_manifest: built.manifest,
+      block_json: version.block_json ?? null,
+      created_by: userId,
+    })
+    .select("id")
+    .single();
+
+  if (versionError || !newVersionData) {
+    await removeStoragePaths(supabase, uploaded);
+    await sb.from("items").delete().eq("id", newItemId).eq("owner_id", userId);
+    return { error: versionError?.message ?? "Failed to create the new template version." };
+  }
+
+  const newVersionId = (newVersionData as { id: string }).id;
+  const { error: updateError } = await sb
+    .from("items")
+    .update({ current_version_id: newVersionId, is_builder_ready: isBuilderReady })
+    .eq("id", newItemId)
+    .eq("owner_id", userId);
+
+  if (updateError) {
+    await removeStoragePaths(supabase, uploaded);
+    await sb.from("items").delete().eq("id", newItemId).eq("owner_id", userId);
+    return { error: updateError.message };
+  }
+
+  return { newItemId };
+}
+
 export async function saveItemFileAction(
   itemId: string,
   versionId: string,
@@ -298,85 +521,18 @@ export async function saveItemFileAction(
 
   const loaded = await loadEditableContext(supabase, user.id, parsed.data, { ownerOnly: true });
   if (!loaded.context) return { error: loaded.error ?? "Could not save file." };
-  const { item, version, manifest, entry } = loaded.context;
 
-  const bytes = new TextEncoder().encode(parsed.data.content);
-  const built = buildEditedManifest(manifest, entry, bytes);
-  if ("error" in built) return { error: built.error };
-
-  const { data: rawLatest } = await supabase
-    .from("item_versions")
-    .select("number")
-    .eq("item_id", itemId)
-    .order("number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const latestNumber = (rawLatest as { number: number } | null)?.number ?? version.number;
-  const nextNumber = latestNumber + 1;
-  const newPrefix = `${user.id}/${itemId}/${nextNumber}`;
-
-  let uploaded: string[];
-  try {
-    uploaded = await copyVersionFiles(supabase, {
-      sourcePrefix: version.storage_prefix,
-      destPrefix: newPrefix,
-      manifest: built.manifest,
-      editedPath: path,
-      editedBytes: bytes,
-      editedMime: entry.mime,
-    });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not copy template files." };
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sb = supabase as any;
-  const { data: newVersionData, error: insertError } = await sb
-    .from("item_versions")
-    .insert({
-      item_id: itemId,
-      number: nextNumber,
-      changelog: `Edited ${path}`.slice(0, LIMITS.MAX_CHANGELOG_LENGTH),
-      storage_prefix: newPrefix,
-      file_manifest: built.manifest,
-      block_json: version.block_json ?? null,
-      created_by: user.id,
-    })
-    .select("id")
-    .single();
-
-  if (insertError || !newVersionData) {
-    await removeStoragePaths(supabase, uploaded);
-    return { error: insertError?.message ?? "Failed to create a new version." };
-  }
-
-  const newVersionId = (newVersionData as { id: string }).id;
-  const isBuilderReady = await computeBuilderReady(
+  const result = await createEditedVersion(
     supabase,
-    item.kind,
-    built.manifest,
-    newPrefix,
-    item.is_builder_ready,
-    path,
+    user.id,
+    loaded.context,
+    parsed.data.content,
+    `Edited ${parsed.data.path}`,
   );
+  if (result.error) return result;
 
-  const { error: updateError } = await sb
-    .from("items")
-    .update({ current_version_id: newVersionId, is_builder_ready: isBuilderReady })
-    .eq("id", itemId)
-    .eq("owner_id", user.id);
-
-  if (updateError) {
-    return { error: updateError.message };
-  }
-
-  revalidatePath("/library");
-  revalidatePath(`/library/${itemId}`);
-  revalidatePath("/explore");
-  revalidatePath(`/explore/${itemId}`);
-  revalidatePath("/dashboard");
-
-  return { versionId: newVersionId, versionNumber: nextNumber };
+  revalidateTemplatePaths(itemId);
+  return result;
 }
 
 export async function saveItemFileAsCopyAction(
@@ -407,109 +563,132 @@ export async function saveItemFileAsCopyAction(
 
   const loaded = await loadEditableContext(supabase, user.id, parsed.data);
   if (!loaded.context) return { error: loaded.error ?? "Could not create copy." };
-  const { item, version, manifest, entry, isOwner } = loaded.context;
+  const { item } = loaded.context;
 
-  const bytes = new TextEncoder().encode(parsed.data.content);
-  const built = buildEditedManifest(manifest, entry, bytes);
-  if ("error" in built) return { error: built.error };
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sb = supabase as any;
-  const { data: newItemData, error: itemError } = await sb
-    .from("items")
-    .insert({
-      owner_id: user.id,
-      kind: item.kind,
-      slot: item.slot,
-      name: parsed.data.newName,
-      description: item.description,
-      category_id: isOwner ? item.category_id : null,
-      tags: item.tags,
-      technologies: item.technologies,
-      visibility: parsed.data.visibility,
-      license: item.license,
-      forked_from_item_id: item.id,
-      forked_from_version_id: version.id,
-      is_builder_ready: false,
-    })
-    .select("id")
-    .single();
-
-  if (itemError || !newItemData) {
-    return { error: itemError?.message ?? "Failed to create the new template." };
-  }
-
-  const newItemId = (newItemData as { id: string }).id;
-  const newPrefix = `${user.id}/${newItemId}/1`;
-
-  let uploaded: string[];
-  try {
-    uploaded = await copyVersionFiles(supabase, {
-      sourcePrefix: version.storage_prefix,
-      destPrefix: newPrefix,
-      manifest: built.manifest,
-      editedPath: path,
-      editedBytes: bytes,
-      editedMime: entry.mime,
-    });
-  } catch (error) {
-    await sb.from("items").delete().eq("id", newItemId).eq("owner_id", user.id);
-    return { error: error instanceof Error ? error.message : "Could not copy template files." };
-  }
-
-  const isBuilderReady = await computeBuilderReady(
+  const result = await createEditedCopy(
     supabase,
-    item.kind,
-    built.manifest,
-    newPrefix,
-    item.is_builder_ready,
+    user.id,
+    loaded.context,
+    parsed.data.content,
+    parsed.data.newName,
+    parsed.data.visibility,
+    `Copy of ${item.name} with edited ${parsed.data.path}`,
+  );
+  if (result.error || !result.newItemId) return result;
+
+  revalidateTemplatePaths(itemId, result.newItemId);
+  return result;
+}
+
+async function loadVisualHtmlContext(
+  supabase: SupabaseServerClient,
+  userId: string,
+  data: { itemId: string; versionId: string; path: string },
+  options: { ownerOnly?: boolean } = {},
+): Promise<{ context?: LoadedEditContext; error?: string }> {
+  if (!isVisualEditableHtmlPath(data.path)) {
+    return { error: "Visual editing is only available for the template preview file." };
+  }
+  return loadEditableContext(supabase, userId, data, options);
+}
+
+async function readHtmlFile(
+  supabase: SupabaseServerClient,
+  context: LoadedEditContext,
+): Promise<{ html?: string; error?: string }> {
+  const { version, entry } = context;
+  const { data: fileData, error } = await supabase.storage
+    .from("item-files")
+    .download(`${version.storage_prefix}/${entry.path}`);
+  if (error || !fileData) return { error: "Could not load the template HTML from storage." };
+  return { html: await fileData.text() };
+}
+
+export async function saveVisualEditsAction(
+  itemId: string,
+  versionId: string,
+  path: string,
+  overrides: VisualStyleRule[],
+): Promise<{ versionId?: string; versionNumber?: number; error?: string }> {
+  const parsed = saveVisualSchema.safeParse({ itemId, versionId, path, overrides });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid visual edit request." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated." };
+
+  const loaded = await loadVisualHtmlContext(supabase, user.id, parsed.data, { ownerOnly: true });
+  if (!loaded.context) return { error: loaded.error ?? "Could not save visual changes." };
+
+  const raw = await readHtmlFile(supabase, loaded.context);
+  if (raw.error || raw.html === undefined) return { error: raw.error ?? "Could not load HTML." };
+
+  const applied = applyVisualOverrides(raw.html, parsed.data.overrides);
+  if ("error" in applied) return { error: applied.error };
+
+  const result = await createEditedVersion(
+    supabase,
+    user.id,
+    loaded.context,
+    applied.html,
+    `Updated visual styles in ${loaded.context.entry.path}`,
+  );
+  if (result.error) return result;
+
+  revalidateTemplatePaths(itemId);
+  return result;
+}
+
+export async function saveVisualEditsAsCopyAction(
+  itemId: string,
+  versionId: string,
+  path: string,
+  overrides: VisualStyleRule[],
+  newName: string,
+  visibility: "private" | "public",
+): Promise<{ newItemId?: string; error?: string }> {
+  const parsed = saveVisualCopySchema.safeParse({
+    itemId,
+    versionId,
     path,
-  );
-
-  const changelog = `Copy of ${item.name} with edited ${path}`.slice(
-    0,
-    LIMITS.MAX_CHANGELOG_LENGTH,
-  );
-  const { data: newVersionData, error: versionError } = await sb
-    .from("item_versions")
-    .insert({
-      item_id: newItemId,
-      number: 1,
-      changelog,
-      storage_prefix: newPrefix,
-      file_manifest: built.manifest,
-      block_json: version.block_json ?? null,
-      created_by: user.id,
-    })
-    .select("id")
-    .single();
-
-  if (versionError || !newVersionData) {
-    await removeStoragePaths(supabase, uploaded);
-    await sb.from("items").delete().eq("id", newItemId).eq("owner_id", user.id);
-    return { error: versionError?.message ?? "Failed to create the new template version." };
+    overrides,
+    newName,
+    visibility,
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid copy request." };
   }
 
-  const newVersionId = (newVersionData as { id: string }).id;
-  const { error: updateError } = await sb
-    .from("items")
-    .update({ current_version_id: newVersionId, is_builder_ready: isBuilderReady })
-    .eq("id", newItemId)
-    .eq("owner_id", user.id);
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated." };
 
-  if (updateError) {
-    await removeStoragePaths(supabase, uploaded);
-    await sb.from("items").delete().eq("id", newItemId).eq("owner_id", user.id);
-    return { error: updateError.message };
-  }
+  const loaded = await loadVisualHtmlContext(supabase, user.id, parsed.data);
+  if (!loaded.context) return { error: loaded.error ?? "Could not create copy." };
 
-  revalidatePath("/library");
-  revalidatePath(`/library/${newItemId}`);
-  revalidatePath(`/library/${itemId}`);
-  revalidatePath("/explore");
-  revalidatePath(`/explore/${itemId}`);
-  revalidatePath(`/explore/${newItemId}`);
-  revalidatePath("/dashboard");
+  const raw = await readHtmlFile(supabase, loaded.context);
+  if (raw.error || raw.html === undefined) return { error: raw.error ?? "Could not load HTML." };
 
-  return { newItemId };
+  const applied = applyVisualOverrides(raw.html, parsed.data.overrides);
+  if ("error" in applied) return { error: applied.error };
+
+  const result = await createEditedCopy(
+    supabase,
+    user.id,
+    loaded.context,
+    applied.html,
+    parsed.data.newName,
+    parsed.data.visibility,
+    `Copy of ${loaded.context.item.name} with visual edits`,
+  );
+  if (result.error || !result.newItemId) return result;
+
+  revalidateTemplatePaths(itemId, result.newItemId);
+  return result;
 }

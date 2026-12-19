@@ -27,8 +27,10 @@ import { VersionHistory } from "@/components/library/version-history";
 import { BuilderReadyCheck } from "@/components/library/builder-ready-check";
 import { EditFileButton } from "@/components/library/edit-file-button";
 import { inlineLocalAssets } from "@/lib/preview/inline-assets";
+import { extractVisualOverrides } from "@/lib/visual-editor/css";
 import { isEditableFilePath } from "@/lib/files/editable";
 import type { Item, ItemVersion, BlockJson } from "@/types/database";
+import type { VisualStyleRule } from "@/lib/visual-editor/types";
 
 type ItemRow = Pick<
   Item,
@@ -134,6 +136,8 @@ export default async function ItemDetailPage({
     latestVersion;
   const isViewingOlderVersion =
     viewedVersion != null && latestVersion != null && viewedVersion.id !== latestVersion.id;
+  const isCurrentVersion =
+    viewedVersion != null && viewedVersion.id === item.current_version_id;
 
   const { data: rawFav } = await supabase
     .from("favorites")
@@ -147,7 +151,9 @@ export default async function ItemDetailPage({
 
   // Fetch HTML content for preview (from storage)
   let previewHtml: string | null = null;
+  let previewHtmlPath: string | null = null;
   let previewBlockJson: BlockJson | null = null;
+  let initialVisualOverrides: VisualStyleRule[] = [];
   if (viewedVersion) {
     const htmlEntry = viewedVersion.file_manifest.find(
       (file) => file.path === "block.html" || file.path === "index.html",
@@ -157,8 +163,11 @@ export default async function ItemDetailPage({
         .from("item-files")
         .download(`${viewedVersion.storage_prefix}/${htmlEntry.path}`);
       if (htmlFile) {
+        const rawHtml = await htmlFile.text();
+        previewHtmlPath = htmlEntry.path;
+        initialVisualOverrides = extractVisualOverrides(rawHtml);
         previewHtml = await inlineLocalAssets({
-          html: await htmlFile.text(),
+          html: rawHtml,
           entryPath: htmlEntry.path,
           manifest: viewedVersion.file_manifest,
           load: async (path) => {
@@ -310,7 +319,23 @@ export default async function ItemDetailPage({
 
         {previewHtml && (
           <TabsContent value="preview" className="mt-0">
-            <ItemPreviewTab htmlContent={previewHtml} blockJson={previewBlockJson} />
+            <ItemPreviewTab
+              htmlContent={previewHtml}
+              blockJson={previewBlockJson}
+              editor={
+                previewHtmlPath && isCurrentVersion && viewedVersion
+                  ? {
+                      itemId: item.id,
+                      itemName: item.name,
+                      versionId: viewedVersion.id,
+                      versionNumber: viewedVersion.number,
+                      htmlPath: previewHtmlPath,
+                      isOwner,
+                      initialOverrides: initialVisualOverrides,
+                    }
+                  : null
+              }
+            />
           </TabsContent>
         )}
 
@@ -364,7 +389,7 @@ export default async function ItemDetailPage({
                         <span className="text-muted-foreground text-xs">
                           {formatBytes(file.size)}
                         </span>
-                        {!isViewingOlderVersion && isEditableFilePath(file.path) && (
+                        {isCurrentVersion && isEditableFilePath(file.path) && (
                           <EditFileButton
                             itemId={item.id}
                             itemName={item.name}

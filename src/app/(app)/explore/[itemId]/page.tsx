@@ -24,8 +24,10 @@ import { ItemPreviewTab } from "@/components/preview/item-preview-tab";
 import { CommunityItemActions } from "@/components/feed/community-item-actions";
 import { EditFileButton } from "@/components/library/edit-file-button";
 import { inlineLocalAssets } from "@/lib/preview/inline-assets";
+import { extractVisualOverrides } from "@/lib/visual-editor/css";
 import { isEditableFilePath } from "@/lib/files/editable";
 import type { Item, ItemVersion, Profile, BlockJson } from "@/types/database";
+import type { VisualStyleRule } from "@/lib/visual-editor/types";
 
 type ItemRow = Pick<
   Item,
@@ -132,7 +134,9 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
 
   // Fetch HTML for preview
   let previewHtml: string | null = null;
+  let previewHtmlPath: string | null = null;
   let previewBlockJson: BlockJson | null = null;
+  let initialVisualOverrides: VisualStyleRule[] = [];
   if (latestVersion) {
     const htmlEntry = latestVersion.file_manifest.find(
       (file) => file.path === "block.html" || file.path === "index.html",
@@ -142,8 +146,11 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
         .from("item-files")
         .download(`${latestVersion.storage_prefix}/${htmlEntry.path}`);
       if (htmlFile) {
+        const rawHtml = await htmlFile.text();
+        previewHtmlPath = htmlEntry.path;
+        initialVisualOverrides = extractVisualOverrides(rawHtml);
         previewHtml = await inlineLocalAssets({
-          html: await htmlFile.text(),
+          html: rawHtml,
           entryPath: htmlEntry.path,
           manifest: latestVersion.file_manifest,
           load: async (path) => {
@@ -309,7 +316,26 @@ export default async function ExploreItemPage({ params }: { params: Promise<{ it
 
         {previewHtml && (
           <TabsContent value="preview" className="mt-0">
-            <ItemPreviewTab htmlContent={previewHtml} blockJson={previewBlockJson} />
+            <ItemPreviewTab
+              htmlContent={previewHtml}
+              blockJson={previewBlockJson}
+              editor={
+                user &&
+                previewHtmlPath &&
+                latestVersion &&
+                latestVersion.id === item.current_version_id
+                  ? {
+                      itemId: item.id,
+                      itemName: item.name,
+                      versionId: latestVersion.id,
+                      versionNumber: latestVersion.number,
+                      htmlPath: previewHtmlPath,
+                      isOwner,
+                      initialOverrides: initialVisualOverrides,
+                    }
+                  : null
+              }
+            />
           </TabsContent>
         )}
 
