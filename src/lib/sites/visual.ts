@@ -1,5 +1,6 @@
 import { sanitizeVisualStyleRules } from "@/lib/visual-editor/css";
 import { sanitizeVisualTextRules } from "@/lib/visual-editor/text";
+import { sanitizeVisualLinkRules } from "@/lib/visual-editor/links";
 import type { VisualOverrides } from "@/lib/visual-editor/types";
 
 /**
@@ -14,13 +15,20 @@ export function sanitizeSiteVisualOverrides(
     return { error: "Invalid visual edit data." };
   }
 
-  const raw = input as { styles?: unknown; texts?: unknown };
+  const raw = input as { styles?: unknown; texts?: unknown; links?: unknown };
   const stylesResult = sanitizeVisualStyleRules(raw.styles ?? []);
   if ("error" in stylesResult) return stylesResult;
   const textsResult = sanitizeVisualTextRules(raw.texts ?? []);
   if ("error" in textsResult) return textsResult;
 
-  if (stylesResult.rules.length === 0 && textsResult.rules.length === 0) {
+  const linksResult = sanitizeVisualLinkRules(raw.links ?? []);
+  if ("error" in linksResult) return linksResult;
+
+  if (
+    stylesResult.rules.length === 0 &&
+    textsResult.rules.length === 0 &&
+    linksResult.rules.length === 0
+  ) {
     return { visual: undefined };
   }
 
@@ -28,6 +36,7 @@ export function sanitizeSiteVisualOverrides(
     visual: {
       styles: stylesResult.rules,
       texts: textsResult.rules,
+      ...(linksResult.rules.length > 0 ? { links: linksResult.rules } : {}),
     },
   };
 }

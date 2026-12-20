@@ -6,6 +6,7 @@ import { themeToVars } from "@/lib/blocks/render";
 import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 import { extractHtmlFragment } from "@/lib/preview/item-fragment";
 import { renderResolvedSection } from "@/lib/sites/render-page";
+import { linkedAnchorIds, sectionAnchorHtml } from "@/lib/visual-editor/links";
 import type { BlockJson, FileManifestEntry, SiteSection, SiteTheme } from "@/types/database";
 
 const JS_SCRIPT_TYPES = new Set([
@@ -727,6 +728,7 @@ export async function buildSiteExport(input: SiteExportInput): Promise<SiteExpor
 
   const bodyParts: string[] = [];
   let visibleIndex = 0;
+  const linkedAnchors = linkedAnchorIds(input.sections.filter((section) => !section.hidden));
 
   for (const section of input.sections) {
     if (section.hidden) continue;
@@ -772,7 +774,10 @@ export async function buildSiteExport(input: SiteExportInput): Promise<SiteExpor
       });
     }
 
-    bodyParts.push(processSectionHtml(html, ctx, sectionIndex, state));
+    bodyParts.push(
+      sectionAnchorHtml(section.id, linkedAnchors) +
+        processSectionHtml(html, ctx, sectionIndex, state),
+    );
   }
 
   // Include every remaining file from the templates that were used: stray CSS

@@ -19,7 +19,6 @@ import {
   ChevronRight,
   ListTree,
   MousePointer2,
-  Paintbrush,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,8 +33,8 @@ import type { SiteFragmentMap } from "@/lib/sites/render-page";
 import { ExportDialog } from "@/components/builder/export-dialog";
 import { ContentForm } from "@/components/builder/content-form";
 import { BlockPicker } from "@/components/builder/block-picker";
-import { ThemePanel } from "@/components/builder/theme-panel";
 import { StructurePanel } from "@/components/preview/structure-panel";
+import { LinkEditor } from "@/components/preview/link-editor";
 import { VisualStylePanel } from "@/components/preview/visual-style-panel";
 import {
   injectVisualEditorBridge,
@@ -43,6 +42,10 @@ import {
 } from "@/lib/visual-editor/bridge-script";
 import {
   buildSectionBridgePayload,
+  countVisualEdits,
+  withLink,
+  withoutElementEdits,
+  withoutLink,
   withStyleOverride,
   withTextOverride,
 } from "@/lib/visual-editor/overrides";
@@ -61,11 +64,6 @@ const DEVICE_WIDTHS: Record<DeviceMode, number> = {
   tablet: 768,
   mobile: 375,
 };
-
-interface HistoryEntry {
-  sections: SiteSection[];
-  theme: SiteTheme;
-}
 
 interface SiteBuilderProps {
   siteId: string;
@@ -87,7 +85,6 @@ export function SiteBuilder({
   const router = useRouter();
   const [name, setName] = React.useState(initialName);
   const [editingName, setEditingName] = React.useState(false);
-  const [theme, setTheme] = React.useState<SiteTheme>(initialTheme);
   const [sections, setSections] = React.useState<SiteSection[]>(initialSections);
   const [fragments] = React.useState<SiteFragmentMap>(initialFragments);
   const [selectedSectionId, setSelectedSectionId] = React.useState<string | null>(
@@ -104,7 +101,7 @@ export function SiteBuilder({
   const [selectedElement, setSelectedElement] = React.useState<VisualSelectedElement | null>(null);
 
   // History (undo/redo)
-  const [history, setHistory] = React.useState<HistoryEntry[]>([{ sections, theme }]);
+  const [history, setHistory] = React.useState<SiteSection[][]>([sections]);
   const [historyIndex, setHistoryIndex] = React.useState(0);
 
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
@@ -134,6 +131,7 @@ export function SiteBuilder({
   const sendEdits = React.useCallback(() => {
     sendToPreview({ type: "set-overrides", overrides: bridgePayload.styles, keepStored: true });
     sendToPreview({ type: "set-text-overrides", texts: bridgePayload.texts });
+    sendToPreview({ type: "set-links", links: bridgePayload.links });
   }, [bridgePayload, sendToPreview]);
 
   const sendFullState = React.useCallback(() => {
@@ -187,19 +185,17 @@ export function SiteBuilder({
     return () => window.removeEventListener("message", handleMessage);
   }, [sendFullState]);
 
-  function pushHistory(newSections: SiteSection[], newTheme: SiteTheme) {
-    const entry: HistoryEntry = { sections: newSections, theme: newTheme };
+  function pushHistory(newSections: SiteSection[]) {
     const newHistory = history.slice(0, historyIndex + 1);
-    newHistory.push(entry);
+    newHistory.push(newSections);
     setHistory(newHistory);
     setHistoryIndex(newHistory.length - 1);
   }
 
-  function restoreHistory(entry: HistoryEntry) {
-    sectionsRef.current = entry.sections;
-    setSections(entry.sections);
-    setTheme(entry.theme);
-    scheduleSave(entry.sections, entry.theme);
+  function restoreHistory(entry: SiteSection[]) {
+    sectionsRef.current = entry;
+    setSections(entry);
+    scheduleSave(entry);
   }
 
   function undo() {
@@ -223,25 +219,19 @@ export function SiteBuilder({
   function updateSections(newSections: SiteSection[]) {
     sectionsRef.current = newSections;
     setSections(newSections);
-    pushHistory(newSections, theme);
-    scheduleSave(newSections, theme);
+    pushHistory(newSections);
+    scheduleSave(newSections);
   }
 
-  function updateTheme(newTheme: SiteTheme) {
-    setTheme(newTheme);
-    pushHistory(sections, newTheme);
-    scheduleSave(sections, newTheme);
-  }
-
-  function scheduleSave(s: SiteSection[], t: SiteTheme) {
+  function scheduleSave(s: SiteSection[]) {
     setSaveStatus("unsaved");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => doSave(s, t), 1500);
+    saveTimer.current = setTimeout(() => doSave(s), 1500);
   }
 
-  async function doSave(s: SiteSection[], t: SiteTheme) {
+  async function doSave(s: SiteSection[]) {
     setSaveStatus("saving");
-    const result = await saveSiteAction(siteId, { sections: s, theme: t });
+    const result = await saveSiteAction(siteId, { sections: s });
     setSaveStatus(result.error ? "unsaved" : "saved");
     if (result.error) toast.error(result.error);
   }
@@ -250,7 +240,7 @@ export function SiteBuilder({
     const changelog = prompt("Version changelog:", "Saved version");
     if (!changelog) return;
     // Save current state first
-    await doSave(sections, theme);
+    await doSave(sections);
     const result = await saveSiteVersionAction(siteId, changelog);
     if (result.error) toast.error(result.error);
     else toast.success("Version saved!");
@@ -312,8 +302,7 @@ export function SiteBuilder({
       sectionsRef.current.map((s) => {
         if (s.id !== sectionId) return s;
         const visual = updater(s.visual ?? { styles: [], texts: [] });
-        const isEmpty = visual.styles.length === 0 && visual.texts.length === 0;
-        return { ...s, visual: isEmpty ? undefined : visual };
+        return { ...s, visual: countVisualEdits(visual) === 0 ? undefined : visual };
       }),
     );
   }
@@ -337,10 +326,11 @@ export function SiteBuilder({
   function resetSelectedElement() {
     if (!selectedElement) return;
     const { selector } = selectedElement;
-    updateSelectedVisual((current) => ({
-      styles: current.styles.filter((rule) => rule.selector !== selector),
-      texts: current.texts.filter((rule) => rule.selector !== selector),
-    }));
+    updateSelectedVisual((current) => withoutElementEdits(current, selector));
+  }
+
+  function resetAllVisualEdits() {
+    updateSections(sectionsRef.current.map((s) => ({ ...s, visual: undefined })));
   }
 
   function toggleStructure() {
@@ -382,8 +372,8 @@ export function SiteBuilder({
   const previewHtml = React.useMemo(() => {
     const withoutVisual = sections.map((s) => ({ ...s, visual: undefined }));
     const resolved = resolveSiteSections(withoutVisual, fragments);
-    return injectVisualEditorBridge(renderPage(theme, resolved, { mode: "preview" }));
-  }, [sections, theme, fragments]);
+    return injectVisualEditorBridge(renderPage(initialTheme, resolved, { mode: "preview" }));
+  }, [sections, initialTheme, fragments]);
 
   // A changed document reloads the iframe, which drops its selection.
   React.useEffect(() => {
@@ -393,6 +383,11 @@ export function SiteBuilder({
   const selectedElementVisual = selectedElement
     ? sections.find((s) => s.id === selectedElement.sectionId)?.visual
     : undefined;
+
+  const selectedLinks = (selectedElementVisual?.links ?? []).filter(
+    (rule) => rule.selector === selectedElement?.selector,
+  );
+  const visualEditCount = sections.reduce((count, s) => count + countVisualEdits(s.visual), 0);
 
   const structureNames = React.useMemo(
     () =>
@@ -489,17 +484,6 @@ export function SiteBuilder({
           <Button
             variant="ghost"
             size="sm"
-            className={cn("h-8 gap-1.5 text-xs", editActive && "bg-primary/10 text-primary")}
-            onClick={() => setEditActive((value) => !value)}
-            aria-pressed={editActive}
-            title="Click elements in the preview to edit them"
-          >
-            <MousePointer2 className="h-3.5 w-3.5" />
-            Edit elements
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
             className={cn(
               "h-8 gap-1.5 text-xs",
               structureOpen && editActive && "bg-primary/10 text-primary",
@@ -538,15 +522,21 @@ export function SiteBuilder({
         <div className="flex w-64 shrink-0 flex-col overflow-hidden border-r">
           <Tabs
             value={leftTab}
-            onValueChange={setLeftTab}
+            onValueChange={(tab) => {
+              setLeftTab(tab);
+              if (tab === "live") {
+                setEditActive(true);
+                setRightTab("style");
+              }
+            }}
             className="flex flex-1 flex-col overflow-hidden"
           >
             <TabsList className="h-9 w-full shrink-0 rounded-none border-b">
               <TabsTrigger value="sections" className="flex-1 gap-1 text-xs">
                 <Layers className="h-3.5 w-3.5" /> Sections
               </TabsTrigger>
-              <TabsTrigger value="theme" className="flex-1 gap-1 text-xs">
-                <Paintbrush className="h-3.5 w-3.5" /> Theme
+              <TabsTrigger value="live" className="flex-1 gap-1 text-xs">
+                <MousePointer2 className="h-3.5 w-3.5" /> Live editor
               </TabsTrigger>
             </TabsList>
 
@@ -616,8 +606,46 @@ export function SiteBuilder({
               </div>
             </TabsContent>
 
-            <TabsContent value="theme" className="m-0 flex-1 overflow-y-auto">
-              <ThemePanel theme={theme} onChange={updateTheme} />
+            <TabsContent value="live" className="m-0 flex-1 space-y-3 overflow-y-auto p-3">
+              <p className="text-xs font-medium">Live editor is {editActive ? "on" : "paused"}</p>
+              <p className="text-muted-foreground text-[11px] leading-relaxed">
+                {editActive
+                  ? "Click any text, button, image or container in the preview. Its text, link and style settings open on the right. To link a few words, double-click or drag over them first."
+                  : "Clicks in the preview no longer select elements. Turn the live editor back on to keep editing."}
+              </p>
+              <Button
+                variant={editActive ? "outline" : "default"}
+                size="sm"
+                className="w-full gap-1.5 text-xs"
+                onClick={() => setEditActive((value) => !value)}
+              >
+                <MousePointer2 className="h-3.5 w-3.5" />
+                {editActive ? "Pause live editor" : "Turn on live editor"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full gap-1.5 text-xs"
+                onClick={toggleStructure}
+                aria-pressed={structureOpen && editActive}
+              >
+                <ListTree className="h-3.5 w-3.5" />
+                {structureOpen && editActive ? "Hide structure" : "Show structure"}
+              </Button>
+              {visualEditCount > 0 && (
+                <div className="text-muted-foreground flex items-center justify-between text-[11px]">
+                  <span>
+                    {visualEditCount} edit{visualEditCount !== 1 ? "s" : ""} on this site
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetAllVisualEdits}
+                    className="hover:text-foreground underline-offset-2 hover:underline"
+                  >
+                    Reset all
+                  </button>
+                </div>
+              )}
             </TabsContent>
           </Tabs>
         </div>
@@ -688,12 +716,34 @@ export function SiteBuilder({
                         sectionId: selectedElement.sectionId,
                       })
                     }
+                    hasOtherEdits={selectedLinks.length > 0}
+                    linkEditor={
+                      <LinkEditor
+                        selected={selectedElement}
+                        links={selectedLinks}
+                        sections={sections
+                          .filter((s) => !s.hidden)
+                          .map((s) => ({ id: s.id, name: structureNames[s.id] ?? s.slot }))}
+                        onSave={(link) =>
+                          updateSelectedVisual((current) => ({
+                            ...current,
+                            links: withLink(current.links, link),
+                          }))
+                        }
+                        onRemove={(link) =>
+                          updateSelectedVisual((current) => ({
+                            ...current,
+                            links: withoutLink(current.links, link),
+                          }))
+                        }
+                      />
+                    }
                   />
                 ) : (
                   <p className="text-muted-foreground p-3 text-xs">
                     {editActive
                       ? "Click any element in the preview or in Structure to edit it."
-                      : "Turn on Edit elements to change text and styles."}
+                      : "Turn on the live editor to change text, links and styles."}
                   </p>
                 )}
               </TabsContent>
@@ -708,7 +758,7 @@ export function SiteBuilder({
                   <p className="text-muted-foreground text-xs">
                     {selectedSection.versionId.startsWith("starter:")
                       ? "No editable fields."
-                      : "This template has no content fields. Click any element in the preview to edit it, or use Theme to adjust the site colors and fonts."}
+                      : "This template has no content fields. Use the live editor: click any element in the preview to edit it."}
                   </p>
                 )}
               </TabsContent>
@@ -776,7 +826,7 @@ export function SiteBuilder({
         <ExportDialog
           siteId={siteId}
           siteName={name}
-          theme={theme}
+          theme={initialTheme}
           sections={sections}
           fragments={fragments}
           onClose={() => setShowExport(false)}

@@ -50,7 +50,7 @@ Blocksmith is built around one loop:
 | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
 | **Capture** | Drop in an HTML section, a ZIP, or write it directly in the Monaco editor. Every save becomes a version you can preview and roll back.    |
 | **Share**   | Publish blocks to the community feed with an open-source license. Save, like, and fork anything you find.                                 |
-| **Compose** | Pick one block per section — header, hero, features, pricing, testimonials, CTA, footer — apply a theme, and preview at any device width. |
+| **Compose** | Pick one block per section — header, hero, features, pricing, testimonials, CTA, footer — edit any element in the live editor, and preview at any device width. |
 | **Ship**    | Export a self-contained ZIP with `index.html`, assets, and credits. Drop it on any static host and go.                                    |
 
 No build pipeline to maintain, no lock-in, and no paywall. Previews run sandboxed, your library is
@@ -88,7 +88,7 @@ From empty page to landing page in minutes.
 - Arrange the page order with drag handles, arrow controls, and hide/show toggles
 - Seven section slots: **header, hero, features, pricing, testimonials, CTA, footer**
 - **Drag-to-reorder** sections and swap blocks without touching code
-- Theme controls for color, radius, and typography
+- Live editor for the text, links, and styles of every element
 - Responsive preview for desktop, tablet, and mobile
 - **One-click ZIP export** with clean `index.html` and credits
 - Curated starter blocks for every section

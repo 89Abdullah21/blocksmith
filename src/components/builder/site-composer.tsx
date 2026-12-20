@@ -54,12 +54,21 @@ import {
   resolveTemplateGroup,
 } from "@/lib/sites/template-groups";
 import { StructurePanel } from "@/components/preview/structure-panel";
+import { LinkEditor } from "@/components/preview/link-editor";
 import { VisualStylePanel } from "@/components/preview/visual-style-panel";
 import {
   injectVisualEditorBridge,
   VISUAL_EDITOR_MESSAGE_SOURCE,
 } from "@/lib/visual-editor/bridge-script";
-import { buildSectionBridgePayload, withStyleOverride } from "@/lib/visual-editor/overrides";
+import { sectionAnchorId } from "@/lib/visual-editor/links";
+import {
+  buildSectionBridgePayload,
+  countVisualEdits,
+  withLink,
+  withoutElementEdits,
+  withoutLink,
+  withStyleOverride,
+} from "@/lib/visual-editor/overrides";
 import type {
   VisualOverrides,
   VisualSelectedElement,
@@ -177,10 +186,16 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     selectedElement &&
     selectedVisual?.texts.some((rule) => rule.selector === selectedElement.selector)
   );
+  const selectedLinks = (selectedVisual?.links ?? []).filter(
+    (rule) => rule.selector === selectedElement?.selector,
+  );
+  const linkSections = selected
+    .filter((entry) => !entry.hidden)
+    .map((entry) => ({ id: entry.uid, name: entry.template.name }));
   const visualEditCount = React.useMemo(
     () =>
       Object.values(visuals).reduce(
-        (count, visual) => count + visual.styles.length + visual.texts.length,
+        (count, visual) => count + countVisualEdits(visual),
         0,
       ),
     [visuals],
@@ -195,9 +210,11 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   const sendFullState = React.useCallback(() => {
     const payload = buildSectionBridgePayload(visualsRef.current);
+    // Links are matched after the text edits below have been applied.
     sendToPreview({ type: "set-active", active: editActiveRef.current });
     sendToPreview({ type: "set-overrides", overrides: payload.styles, keepStored: true });
     sendToPreview({ type: "set-text-overrides", texts: payload.texts });
+    sendToPreview({ type: "set-links", links: payload.links });
   }, [sendToPreview]);
 
   // Reset selection whenever the composed preview reloads (fragments, order, hidden).
@@ -219,6 +236,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     const payload = buildSectionBridgePayload(visuals);
     sendToPreview({ type: "set-overrides", overrides: payload.styles, keepStored: true });
     sendToPreview({ type: "set-text-overrides", texts: payload.texts });
+    sendToPreview({ type: "set-links", links: payload.links });
   }, [visuals, sendToPreview]);
 
   React.useEffect(() => {
@@ -273,7 +291,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       const current = previous[sectionId] ?? { styles: [], texts: [] };
       const nextVisual = updater(current);
       const next = { ...previous };
-      if (nextVisual.styles.length === 0 && nextVisual.texts.length === 0) {
+      if (countVisualEdits(nextVisual) === 0) {
         delete next[sectionId];
       } else {
         next[sectionId] = nextVisual;
@@ -315,10 +333,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   function resetSelectedElement() {
     if (!selectedElement?.sectionId) return;
     const { sectionId, selector } = selectedElement;
-    updateVisual(sectionId, (current) => ({
-      styles: current.styles.filter((rule) => rule.selector !== selector),
-      texts: current.texts.filter((rule) => rule.selector !== selector),
-    }));
+    updateVisual(sectionId, (current) => withoutElementEdits(current, selector));
   }
 
   function resetAllVisualEdits() {
@@ -515,9 +530,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       name: name.trim(),
       sections: selected.map((entry) => {
         const visual = visuals[entry.uid];
-        const hasVisual =
-          visual && (visual.styles.length > 0 || visual.texts.length > 0);
-        return hasVisual
+        return visual && countVisualEdits(visual) > 0
           ? {
               itemId: entry.template.id,
               versionId: entry.template.versionId,
@@ -527,6 +540,17 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                   styles: { ...rule.styles },
                 })),
                 texts: visual.texts.map((rule) => ({ selector: rule.selector, text: rule.text })),
+                links: visual.links?.flatMap((link) => {
+                  if (!link.href.startsWith("#site-")) return [link];
+                  // The saved site names its sections by position, and links to
+                  // sections that were removed again are dropped.
+                  const index = selected.findIndex(
+                    (item) => `#${sectionAnchorId(item.uid)}` === link.href,
+                  );
+                  return index < 0
+                    ? []
+                    : [{ ...link, href: `#${sectionAnchorId(`section-${index}`)}` }];
+                }),
               },
             }
           : { itemId: entry.template.id, versionId: entry.template.versionId };
@@ -842,11 +866,9 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                     <p className="truncate text-[11px] font-medium">{entry.template.name}</p>
                     <p className="text-muted-foreground flex items-center gap-1 text-[10px] capitalize">
                       {entry.template.slot ?? entry.template.kind}
-                      {visuals[entry.uid] &&
-                        (visuals[entry.uid]!.styles.length > 0 ||
-                          visuals[entry.uid]!.texts.length > 0) && (
-                          <span className="text-primary">· visual edits</span>
-                        )}
+                      {countVisualEdits(visuals[entry.uid]) > 0 && (
+                        <span className="text-primary">· visual edits</span>
+                      )}
                       {fragmentErrors.has(entry.template.versionId) && (
                         <span className="text-destructive inline-flex items-center gap-0.5">
                           <AlertCircle className="h-2.5 w-2.5" /> preview failed
@@ -918,6 +940,26 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                 onResetText={resetSelectedText}
                 onResetElement={resetSelectedElement}
                 onSelectAncestor={selectAncestor}
+                hasOtherEdits={selectedLinks.length > 0}
+                linkEditor={
+                  <LinkEditor
+                    selected={selectedElement}
+                    links={selectedLinks}
+                    sections={linkSections}
+                    onSave={(link) =>
+                      updateVisual(selectedSectionId, (current) => ({
+                        ...current,
+                        links: withLink(current.links, link),
+                      }))
+                    }
+                    onRemove={(link) =>
+                      updateVisual(selectedSectionId, (current) => ({
+                        ...current,
+                        links: withoutLink(current.links, link),
+                      }))
+                    }
+                  />
+                }
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center px-6 py-10 text-center">

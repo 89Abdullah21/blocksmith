@@ -32,6 +32,7 @@ const sectionSchema = z.object({
     .object({
       styles: z.array(z.unknown()).max(80).optional(),
       texts: z.array(z.unknown()).max(80).optional(),
+      links: z.array(z.unknown()).max(80).optional(),
     })
     .optional(),
 });

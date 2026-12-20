@@ -264,22 +264,28 @@ interface VisualStylePanelProps {
   selected: VisualSelectedElement;
   rule?: VisualStyleRule;
   textOverridden: boolean;
+  /** Whether Reset has something to undo besides styles and text. */
+  hasOtherEdits?: boolean;
   onStyleChange: (property: string, value: string | null) => void;
   onTextChange: (text: string) => void;
   onResetText: () => void;
   onResetElement: () => void;
   onSelectAncestor: (selector: string) => void;
+  /** Link settings, shown below the text content where links are supported. */
+  linkEditor?: React.ReactNode;
 }
 
 export function VisualStylePanel({
   selected,
   rule,
   textOverridden,
+  hasOtherEdits = false,
   onStyleChange,
   onTextChange,
   onResetText,
   onResetElement,
   onSelectAncestor,
+  linkEditor,
 }: VisualStylePanelProps) {
   const groups = React.useMemo(() => getStyleGroups(selected.kind), [selected.kind]);
 
@@ -412,7 +418,7 @@ export function VisualStylePanel({
             size="sm"
             className="h-7 shrink-0 gap-1 px-2 text-xs"
             onClick={onResetElement}
-            disabled={!rule && !textOverridden}
+            disabled={!rule && !textOverridden && !hasOtherEdits}
             title="Reset all edits on this element"
           >
             <RotateCcw className="h-3 w-3" />
@@ -454,6 +460,7 @@ export function VisualStylePanel({
             />
           </section>
         )}
+        {linkEditor}
         {groups.map((group) => (
           <section key={group.title}>
             <h4 className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-[0.14em] uppercase">

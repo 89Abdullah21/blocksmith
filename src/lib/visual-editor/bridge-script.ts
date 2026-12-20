@@ -1,3 +1,4 @@
+import { LINK_BLOCKED_TAGS, LINK_STYLE } from "./links";
 import { COMPUTED_STYLE_PROPERTIES } from "./schema";
 
 export const VISUAL_EDITOR_MESSAGE_SOURCE = "bs-visual-editor";
@@ -17,6 +18,10 @@ function buildBridgeScript(): string {
   var liveStyle = null;
   var textRules = [];
   var textSnapshots = [];
+  var linkRules = [];
+  var linkSnapshots = [];
+  var linkSelection = null;
+  var LINK_BLOCKED = ${JSON.stringify(LINK_BLOCKED_TAGS)};
   var SKIP_TEXT_TAGS = { SCRIPT: 1, STYLE: 1, SVG: 1, TEXTAREA: 1, TITLE: 1, NOSCRIPT: 1 };
 
   function post(message) {
@@ -208,7 +213,7 @@ function buildBridgeScript(): string {
     for (var i = 0; i < children.length; i++) {
       var child = children[i];
       var childTag = child.tagName.toLowerCase();
-      if (childTag === "script" || childTag === "style") continue;
+      if (childTag === "script" || childTag === "style" || childTag === "bs-link") continue;
       if (String(child.textContent || "").trim()) return false;
     }
     return String(el.textContent || "").trim().length > 0;
@@ -250,6 +255,10 @@ function buildBridgeScript(): string {
       classes: classNameOf(el),
       ancestors: ancestors,
       computed: computed,
+      linkMode: linkModeFor(el),
+      href: el.getAttribute("href") || undefined,
+      linkText: linkSelection ? linkSelection.text : undefined,
+      linkOccurrence: linkSelection ? linkSelection.occurrence : undefined,
     };
   }
 
@@ -257,7 +266,7 @@ function buildBridgeScript(): string {
 
   var SKIP_STRUCTURE_TAGS = {
     script: 1, style: 1, link: 1, meta: 1, title: 1, base: 1,
-    noscript: 1, template: 1, br: 1, wbr: 1, source: 1, track: 1, param: 1
+    noscript: 1, template: 1, br: 1, wbr: 1, source: 1, track: 1, param: 1, "bs-link": 1
   };
   var MAX_STRUCTURE_NODES = 3000;
   var structureObserver = null;
@@ -400,6 +409,216 @@ function buildBridgeScript(): string {
     return nodes;
   }
 
+  // ---- Links ----
+
+  function linkModeFor(el) {
+    var tag = el.tagName.toLowerCase();
+    if (tag === "a") return "anchor";
+    if (tag === "button") return "button";
+    if (el.closest("a, button")) return "inside";
+    return canEditText(el) ? "text" : "none";
+  }
+
+  // Runs of uninterrupted text inside an element. Links added by the editor do
+  // not interrupt a run, so matches are counted the same with or without them.
+  function textRuns(root) {
+    var runs = [];
+    var run = null;
+    function walk(node) {
+      for (var child = node.firstChild; child; child = child.nextSibling) {
+        if (child.nodeType === 3) {
+          if (!run) {
+            run = { text: "", parts: [] };
+            runs.push(run);
+          }
+          run.parts.push({ node: child, start: run.text.length });
+          run.text += child.nodeValue || "";
+          continue;
+        }
+        if (child.nodeType !== 1) {
+          run = null;
+          continue;
+        }
+        var tag = child.tagName.toLowerCase();
+        if (tag === "bs-link" || node.nodeName.toLowerCase() === "bs-link") {
+          walk(child);
+          continue;
+        }
+        run = null;
+        if (LINK_BLOCKED.indexOf(tag) >= 0) continue;
+        walk(child);
+        run = null;
+      }
+    }
+    walk(root);
+    return runs;
+  }
+
+  function phraseMatches(text, phrase) {
+    var source = phrase
+      .split(" ")
+      .map(function (word) {
+        return word.replace(/[.*+?^$()|[\\]{}\\\\\\/-]/g, "\\\\$&");
+      })
+      .join("\\\\s+");
+    var pattern = new RegExp(source, "g");
+    var found = [];
+    var match;
+    while (phrase && (match = pattern.exec(text))) {
+      found.push({ start: match.index, end: match.index + match[0].length });
+    }
+    return found;
+  }
+
+  // The words highlighted inside el, and which match of those words they are.
+  function readLinkSelection(el) {
+    var selection = window.getSelection ? window.getSelection() : null;
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
+    var range = selection.getRangeAt(0);
+    if (!el.contains(range.startContainer)) return null;
+    var raw = range.toString();
+    var phrase = raw.replace(/\\s+/g, " ").trim();
+    if (!phrase || phrase.length > 300) return null;
+    var leading = raw.length - raw.replace(/^\\s+/, "").length;
+    var count = 0;
+    var runs = textRuns(el);
+    for (var i = 0; i < runs.length; i++) {
+      var matches = phraseMatches(runs[i].text, phrase);
+      var offset = -1;
+      for (var p = 0; p < runs[i].parts.length; p++) {
+        if (runs[i].parts[p].node === range.startContainer) {
+          offset = runs[i].parts[p].start + range.startOffset + leading;
+        }
+      }
+      if (offset < 0) {
+        count += matches.length;
+        continue;
+      }
+      for (var m = 0; m < matches.length; m++) {
+        if (matches[m].start === offset) return { text: phrase, occurrence: count + m };
+      }
+      break;
+    }
+    return { text: phrase, occurrence: -1 };
+  }
+
+  function restoreLinks() {
+    for (var i = linkSnapshots.length - 1; i >= 0; i--) linkSnapshots[i]();
+    linkSnapshots = [];
+  }
+
+  function setLinkAttributes(anchor, rule) {
+    anchor.setAttribute("href", rule.href);
+    if (rule.newTab) anchor.setAttribute("target", "_blank");
+    else anchor.removeAttribute("target");
+  }
+
+  function linkExistingAnchor(anchor, rule) {
+    var href = anchor.getAttribute("href");
+    var target = anchor.getAttribute("target");
+    linkSnapshots.push(function () {
+      if (href === null) anchor.removeAttribute("href");
+      else anchor.setAttribute("href", href);
+      if (target === null) anchor.removeAttribute("target");
+      else anchor.setAttribute("target", target);
+    });
+    setLinkAttributes(anchor, rule);
+  }
+
+  // Ranges must be handed over last to first so node keeps its leading text.
+  function wrapLink(node, start, end, rule) {
+    var value = node.nodeValue;
+    var after = node.splitText(end);
+    var middle = node.splitText(start);
+    var wrapper = document.createElement("bs-link");
+    var anchor = document.createElement("a");
+    setLinkAttributes(anchor, rule);
+    anchor.setAttribute("style", "${LINK_STYLE}");
+    anchor.appendChild(middle);
+    wrapper.appendChild(anchor);
+    after.parentNode.insertBefore(wrapper, after);
+    linkSnapshots.push(function () {
+      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      if (after.parentNode) after.parentNode.removeChild(after);
+      node.nodeValue = value;
+    });
+  }
+
+  function linkText(el, rules) {
+    var runs = textRuns(el);
+    var ranges = [];
+    function add(node, start, end, rule) {
+      for (var i = 0; i < ranges.length; i++) {
+        if (ranges[i].node === node && start < ranges[i].end && end > ranges[i].start) return;
+      }
+      ranges.push({ node: node, start: start, end: end, rule: rule });
+    }
+    // The newest rule wins where two links overlap.
+    for (var r = rules.length - 1; r >= 0; r--) {
+      var rule = rules[r];
+      var seen = 0;
+      for (var i = 0; i < runs.length; i++) {
+        var parts = runs[i].parts;
+        if (!rule.text) {
+          for (var p = 0; p < parts.length; p++) {
+            var value = parts[p].node.nodeValue || "";
+            var trimmed = value.trim();
+            var from = value.indexOf(trimmed);
+            if (trimmed) add(parts[p].node, from, from + trimmed.length, rule);
+          }
+          continue;
+        }
+        var matches = phraseMatches(runs[i].text, rule.text);
+        var match = matches[rule.occurrence - seen];
+        seen += matches.length;
+        if (!match) continue;
+        for (var q = 0; q < parts.length; q++) {
+          var length = (parts[q].node.nodeValue || "").length;
+          var start = match.start - parts[q].start;
+          var end = match.end - parts[q].start;
+          if (start >= 0 && end <= length) add(parts[q].node, start, end, rule);
+        }
+        break;
+      }
+    }
+    ranges.sort(function (a, b) {
+      return b.start - a.start;
+    });
+    for (var k = 0; k < ranges.length; k++) {
+      wrapLink(ranges[k].node, ranges[k].start, ranges[k].end, ranges[k].rule);
+    }
+  }
+
+  function renderLinks() {
+    var bySelector = {};
+    for (var i = 0; i < linkRules.length; i++) {
+      var rule = linkRules[i];
+      if (!rule || typeof rule.selector !== "string" || typeof rule.text !== "string") continue;
+      (bySelector[rule.selector] = bySelector[rule.selector] || []).push(rule);
+    }
+    Object.keys(bySelector).forEach(function (selector) {
+      var el = elementForSelector(selector);
+      if (!el) return;
+      var rules = bySelector[selector];
+      var mode = linkModeFor(el);
+      if (mode === "anchor") linkExistingAnchor(el, rules[rules.length - 1]);
+      else if (mode === "text") linkText(el, rules);
+    });
+  }
+
+  function applyLinkRules(rules) {
+    restoreLinks();
+    linkRules = Array.isArray(rules) ? rules : [];
+    renderLinks();
+    if (selectedEl && selectedEl.isConnected) postSelection();
+  }
+
+  // Added links are edited through the element that contains them.
+  function outsideAddedLink(target) {
+    var link = target.closest("bs-link");
+    return link && link.parentElement ? link.parentElement : target;
+  }
+
   function restoreTextSnapshots() {
     for (var i = textSnapshots.length - 1; i >= 0; i--) {
       var snap = textSnapshots[i];
@@ -464,6 +683,7 @@ function buildBridgeScript(): string {
   }
 
   function applyTextRules(rules) {
+    restoreLinks();
     restoreTextSnapshots();
     textRules = Array.isArray(rules) ? rules : [];
     for (var i = 0; i < textRules.length; i++) {
@@ -476,6 +696,7 @@ function buildBridgeScript(): string {
       if (!el) continue;
       setElementText(el, rule.text);
     }
+    renderLinks();
     if (selectedEl && selectedEl.isConnected) postSelection();
   }
 
@@ -500,7 +721,8 @@ function buildBridgeScript(): string {
     if (el !== selectedEl) el.classList.add("__bs-visual-hover");
   }
 
-  function selectElement(el) {
+  function selectElement(el, highlighted) {
+    linkSelection = highlighted || null;
     if (selectedEl) selectedEl.classList.remove("__bs-visual-selected");
     selectedEl = el || null;
     if (!selectedEl) {
@@ -559,13 +781,14 @@ function buildBridgeScript(): string {
       if (!(target instanceof Element)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      target = outsideAddedLink(target);
       var control = target.closest("a, button, [role='button'], input, select, textarea");
       var el = control || target;
       if (!el || el === document.body || el === document.documentElement) return;
       el = editableTarget(el);
       if (!el) return;
       clearHover();
-      selectElement(el);
+      selectElement(el, readLinkSelection(el));
     },
     true,
   );
@@ -576,10 +799,30 @@ function buildBridgeScript(): string {
       if (!active) return;
       var target = event.target;
       if (!(target instanceof Element)) return;
+      target = outsideAddedLink(target);
       var control = target.closest("a, button, [role='button']");
       var el = control || target;
       if (!el || el === document.body || el === document.documentElement) return;
       hoverElement(editableTarget(el));
+    },
+    true,
+  );
+
+  // Dragging must always highlight text, never start the browser's own
+  // drag-and-drop of a link, an image or text that is already highlighted.
+  document.addEventListener(
+    "mousedown",
+    function (event) {
+      if (!active || event.detail > 1 || event.shiftKey) return;
+      var selection = window.getSelection ? window.getSelection() : null;
+      if (selection) selection.removeAllRanges();
+    },
+    true,
+  );
+  document.addEventListener(
+    "dragstart",
+    function (event) {
+      if (active) event.preventDefault();
     },
     true,
   );
@@ -629,6 +872,8 @@ function buildBridgeScript(): string {
       applyOverrides(data.overrides, data.keepStored === true);
     } else if (data.type === "set-text-overrides") {
       applyTextRules(data.texts);
+    } else if (data.type === "set-links") {
+      applyLinkRules(data.links);
     } else if (data.type === "select-selector") {
       var el = editableTarget(elementForSelector(data.selector, data.sectionId));
       if (el) {

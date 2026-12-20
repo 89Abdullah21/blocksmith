@@ -16,6 +16,13 @@ import {
   markTopLevelElement,
   sanitizeVisualTextRules,
 } from "@/lib/visual-editor/text";
+import {
+  applyVisualLinkRules,
+  linkedAnchorIds,
+  sanitizeVisualLinkRules,
+  sectionAnchorHtml,
+  sectionAnchorId,
+} from "@/lib/visual-editor/links";
 import type { VisualStyleRule } from "@/lib/visual-editor/types";
 import { normalizeSiteVisualOverrides } from "@/lib/sites/visual";
 import type { SiteTheme, SiteSection, BlockField, BlockJson } from "@/types/database";
@@ -209,6 +216,12 @@ export function renderResolvedSection(section: ResolvedSection): string {
     html = applyVisualTextRules(html, siteTexts.rules);
   }
 
+  // Links go last: they match the final text of each element.
+  const siteLinks = sanitizeVisualLinkRules(section.visual?.links ?? []);
+  if ("rules" in siteLinks && siteLinks.rules.length > 0) {
+    html = applyVisualLinkRules(html, siteLinks.rules);
+  }
+
   // Scope both the template's saved visual styles and the site section edits to
   // a marker on the section root so they match when composed into a site.
   const templateStyles = extractVisualOverrides(html);
@@ -271,7 +284,13 @@ const PREVIEW_BRIDGE = `
   });
   document.addEventListener('click',function(e){
     var a=e.target.closest('a');
-    if(a&&a.href&&!a.href.startsWith('#')){e.preventDefault();}
+    if(a&&a.href){
+      e.preventDefault();
+      var hash=a.getAttribute('href')||'';
+      var jump=hash.length>1&&hash[0]==='#'&&(document.getElementById(hash.slice(1))||
+        Array.from(document.querySelectorAll('[data-section-id]')).find(function(s){return hash==='#${sectionAnchorId("")}'+s.dataset.sectionId;}));
+      if(jump){jump.scrollIntoView({behavior:'smooth'});}
+    }
     var sec=e.target.closest('[data-section-id]');
     if(sec){parent.postMessage({type:'select-section',id:sec.dataset.sectionId},'*');}
   },true);
@@ -297,6 +316,8 @@ export function renderPage(
 
   const visibleSections = sections.filter((s) => !s.hidden);
 
+  const linkedAnchors = linkedAnchorIds(visibleSections);
+
   const bodySections = visibleSections
     .map((s) => {
       const rendered = renderResolvedSection(s);
@@ -304,7 +325,7 @@ export function renderPage(
       if (opts.mode === "preview") {
         return `<div data-section-id="${s.id}">${rendered}</div>`;
       }
-      return rendered;
+      return `${sectionAnchorHtml(s.id, linkedAnchors)}${rendered}`;
     })
     .join("\n");
 

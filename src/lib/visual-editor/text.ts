@@ -208,8 +208,10 @@ const BLOCK_CLOSES_P = new Set([
   "ul",
 ]);
 
-interface ParsedElement {
+export interface ParsedElement {
   tag: string;
+  /** Index of the opening `<`. */
+  start: number;
   id: string;
   parent: ParsedElement | null;
   children: ParsedElement[];
@@ -218,7 +220,7 @@ interface ParsedElement {
   innerEnd: number;
 }
 
-interface ParsedDocument {
+export interface ParsedDocument {
   root: ParsedElement;
   all: ParsedElement[];
 }
@@ -246,9 +248,10 @@ function extractId(attrs: string): string {
   return match[1] ?? match[2] ?? match[3] ?? "";
 }
 
-function parseHtml(html: string): ParsedDocument {
+export function parseHtml(html: string): ParsedDocument {
   const root: ParsedElement = {
     tag: "#root",
+    start: 0,
     id: "",
     parent: null,
     children: [],
@@ -341,6 +344,7 @@ function parseHtml(html: string): ParsedDocument {
     const innerStart = nextIndex;
     const element: ParsedElement = {
       tag,
+      start: i,
       id,
       parent,
       children: [],
@@ -459,7 +463,7 @@ function matchesSegment(element: ParsedElement, segment: SelectorSegment): boole
   return element.tag === "body";
 }
 
-function findElement(
+export function findElement(
   parsed: ParsedDocument,
   selector: string,
 ): ParsedElement | null {

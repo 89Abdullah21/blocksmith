@@ -1,9 +1,15 @@
 import { scopeVisualSelector, sectionScopeSelector } from "./css";
-import type { VisualOverrides, VisualStyleRule, VisualTextRule } from "./types";
+import type {
+  VisualLinkRule,
+  VisualOverrides,
+  VisualStyleRule,
+  VisualTextRule,
+} from "./types";
 
 export interface VisualBridgePayload {
   styles: VisualStyleRule[];
   texts: VisualTextRule[];
+  links: VisualLinkRule[];
 }
 
 /** Flatten per-section edits into page-level rules for the preview bridge. */
@@ -12,6 +18,7 @@ export function buildSectionBridgePayload(
 ): VisualBridgePayload {
   const styles: VisualStyleRule[] = [];
   const texts: VisualTextRule[] = [];
+  const links: VisualLinkRule[] = [];
   for (const [sectionId, visual] of Object.entries(visuals)) {
     const scope = sectionScopeSelector(sectionId);
     for (const rule of visual.styles) {
@@ -22,8 +29,12 @@ export function buildSectionBridgePayload(
       const selector = scopeVisualSelector(rule.selector, scope);
       if (selector) texts.push({ selector, text: rule.text });
     }
+    for (const rule of visual.links ?? []) {
+      const selector = scopeVisualSelector(rule.selector, scope);
+      if (selector) links.push({ ...rule, selector });
+    }
   }
-  return { styles, texts };
+  return { styles, texts, links };
 }
 
 /** Set one style property for a selector. An empty value removes the property. */
@@ -47,6 +58,47 @@ export function withStyleOverride(
     next.push({ selector, styles });
   }
   return next;
+}
+
+/** Number of separate edits, or 0 when there is nothing to store. */
+export function countVisualEdits(visual: VisualOverrides | null | undefined): number {
+  if (!visual) return 0;
+  return visual.styles.length + visual.texts.length + (visual.links?.length ?? 0);
+}
+
+/** Remove every edit made to one element. */
+export function withoutElementEdits(visual: VisualOverrides, selector: string): VisualOverrides {
+  const keep = (rule: { selector: string }) => rule.selector !== selector;
+  return {
+    styles: visual.styles.filter(keep),
+    texts: visual.texts.filter(keep),
+    links: visual.links?.filter(keep),
+  };
+}
+
+export function withoutLink(
+  links: VisualLinkRule[] | undefined,
+  link: VisualLinkRule,
+): VisualLinkRule[] {
+  return (links ?? []).filter(
+    (rule) =>
+      rule.selector !== link.selector ||
+      rule.text !== link.text ||
+      rule.occurrence !== link.occurrence,
+  );
+}
+
+/** Add a link. A whole-element link and links on parts of it replace each other. */
+export function withLink(
+  links: VisualLinkRule[] | undefined,
+  link: VisualLinkRule,
+): VisualLinkRule[] {
+  return [
+    ...withoutLink(links, link).filter(
+      (rule) => rule.selector !== link.selector || (!!rule.text && !!link.text),
+    ),
+    link,
+  ];
 }
 
 /** Set the text for a selector, or remove the edit when `text` is null. */
