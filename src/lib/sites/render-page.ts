@@ -3,6 +3,7 @@ import { sanitizeUrl } from "@/lib/blocks/sanitize";
 import { themeToVars } from "@/lib/blocks/render";
 import {
   buildVisualCss,
+  escapeCssAttributeValue,
   extractVisualOverrides,
   sanitizeVisualStyleRules,
   scopeSelectorToElement,
@@ -12,6 +13,7 @@ import {
 import {
   applyStoredVisualTextOverrides,
   applyVisualTextRules,
+  markTopLevelElement,
   sanitizeVisualTextRules,
 } from "@/lib/visual-editor/text";
 import type { VisualStyleRule } from "@/lib/visual-editor/types";
@@ -106,7 +108,7 @@ function findHtmlTagEnd(html: string, start: number): number {
 function markSectionRoot(
   html: string,
   sectionId: string,
-): { html: string; found: boolean; rootId?: string } {
+): { html: string; found: boolean; rootId?: string; rootTag?: string } {
   let i = 0;
   while (i < html.length) {
     const lt = html.indexOf("<", i);
@@ -163,7 +165,7 @@ function markSectionRoot(
     );
     const rootId = idMatch?.[1] ?? idMatch?.[2] ?? idMatch?.[3] ?? "";
     if (/(?:^|\s)data-bs-section(?=\s|=|$)/i.test(rawAttrs)) {
-      return { html, found: true, rootId };
+      return { html, found: true, rootId, rootTag: tag };
     }
 
     const escapedId = sectionId
@@ -178,10 +180,13 @@ function markSectionRoot(
       html: `${html.slice(0, tagStart + nameMatch[0].length)}${markedAttrs}${html.slice(tagEnd)}`,
       found: true,
       rootId,
+      rootTag: tag,
     };
   }
   return { html, found: false };
 }
+
+const TOP_LEVEL_STEP_RE = /^(?::scope|body)\s*>\s*([a-z][a-z0-9-]*):nth-of-type\((\d+)\)([\s\S]*)$/i;
 
 export interface SiteFragmentMap {
   [versionId: string]: { html: string; blockJson: BlockJson | null };
@@ -212,11 +217,35 @@ export function renderResolvedSection(section: ResolvedSection): string {
   if (templateStyles.length > 0 || siteStyles.length > 0) {
     const marked = markSectionRoot(html, section.id);
     if (marked.found) {
-      const base = templateStyles.length > 0 ? stripVisualStyleBlocks(marked.html) : marked.html;
+      let base = templateStyles.length > 0 ? stripVisualStyleBlocks(marked.html) : marked.html;
       const rootSelector = sectionRootSelector(section.id);
       const scopedRules: VisualStyleRule[] = [];
+      const partSelectors = new Map<string, string>();
+
+      // A template can have several top-level elements (header + main + footer).
+      // Only the first carries the section marker, so the others get their own.
+      const scopeRule = (ruleSelector: string): string => {
+        const step = ruleSelector.trim().match(TOP_LEVEL_STEP_RE);
+        const tag = step?.[1]?.toLowerCase();
+        const index = Number(step?.[2]);
+        if (!step || !tag || (tag === marked.rootTag && index === 1)) {
+          return scopeSelectorToElement(ruleSelector, rootSelector);
+        }
+        const part = `${section.id}:${tag}-${index}`;
+        let partSelector = partSelectors.get(part);
+        if (!partSelector) {
+          const attribute = `data-bs-section-part="${part.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`;
+          const next = markTopLevelElement(base, tag, index, attribute);
+          if (next === null) return scopeSelectorToElement(ruleSelector, rootSelector);
+          base = next;
+          partSelector = `[data-bs-section-part="${escapeCssAttributeValue(part)}"]`;
+          partSelectors.set(part, partSelector);
+        }
+        return `${partSelector}${step[3] ?? ""}`;
+      };
+
       for (const rule of [...templateStyles, ...siteStyles]) {
-        const selector = scopeSelectorToElement(rule.selector, rootSelector);
+        const selector = scopeRule(rule.selector);
         if (!selector) continue;
         const existing = scopedRules.find((item) => item.selector === selector);
         if (existing) existing.styles = { ...existing.styles, ...rule.styles };

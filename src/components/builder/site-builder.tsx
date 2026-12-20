@@ -17,6 +17,8 @@ import {
   EyeOff,
   GripVertical,
   ChevronRight,
+  ListTree,
+  MousePointer2,
   Paintbrush,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,6 +35,22 @@ import { ExportDialog } from "@/components/builder/export-dialog";
 import { ContentForm } from "@/components/builder/content-form";
 import { BlockPicker } from "@/components/builder/block-picker";
 import { ThemePanel } from "@/components/builder/theme-panel";
+import { StructurePanel } from "@/components/preview/structure-panel";
+import { VisualStylePanel } from "@/components/preview/visual-style-panel";
+import {
+  injectVisualEditorBridge,
+  VISUAL_EDITOR_MESSAGE_SOURCE,
+} from "@/lib/visual-editor/bridge-script";
+import {
+  buildSectionBridgePayload,
+  withStyleOverride,
+  withTextOverride,
+} from "@/lib/visual-editor/overrides";
+import type {
+  VisualOverrides,
+  VisualSelectedElement,
+  VisualStructureNode,
+} from "@/lib/visual-editor/types";
 import type { SiteTheme, SiteSection } from "@/types/database";
 import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 
@@ -80,6 +98,10 @@ export function SiteBuilder({
   const [showExport, setShowExport] = React.useState(false);
   const [leftTab, setLeftTab] = React.useState("sections");
   const [rightTab, setRightTab] = React.useState("content");
+  const [editActive, setEditActive] = React.useState(true);
+  const [structureOpen, setStructureOpen] = React.useState(false);
+  const [structure, setStructure] = React.useState<VisualStructureNode[]>([]);
+  const [selectedElement, setSelectedElement] = React.useState<VisualSelectedElement | null>(null);
 
   // History (undo/redo)
   const [history, setHistory] = React.useState<HistoryEntry[]>([{ sections, theme }]);
@@ -91,19 +113,79 @@ export function SiteBuilder({
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
 
+  // Latest sections, so several edits in one event build on each other.
+  const sectionsRef = React.useRef(sections);
+
+  const sendToPreview = React.useCallback((message: Record<string, unknown>) => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { source: VISUAL_EDITOR_MESSAGE_SOURCE, ...message },
+      "*",
+    );
+  }, []);
+
+  const bridgePayload = React.useMemo(
+    () =>
+      buildSectionBridgePayload(
+        Object.fromEntries(sections.flatMap((s) => (s.visual ? [[s.id, s.visual]] : []))),
+      ),
+    [sections],
+  );
+
+  const sendEdits = React.useCallback(() => {
+    sendToPreview({ type: "set-overrides", overrides: bridgePayload.styles, keepStored: true });
+    sendToPreview({ type: "set-text-overrides", texts: bridgePayload.texts });
+  }, [bridgePayload, sendToPreview]);
+
+  const sendFullState = React.useCallback(() => {
+    sendToPreview({ type: "set-active", active: editActive });
+    sendEdits();
+  }, [editActive, sendEdits, sendToPreview]);
+
+  React.useEffect(() => {
+    sendToPreview({ type: "set-active", active: editActive });
+    if (!editActive) setSelectedElement(null);
+  }, [editActive, sendToPreview]);
+
+  React.useEffect(() => {
+    sendEdits();
+  }, [sendEdits]);
+
   // Listen to iframe postMessage
   React.useEffect(() => {
     function handleMessage(e: MessageEvent) {
       if (iframeRef.current && e.source !== iframeRef.current.contentWindow) return;
       if (typeof e.data !== "object" || !e.data) return;
-      const msg = e.data as { type: string; id?: string };
+      const msg = e.data as {
+        source?: string;
+        type: string;
+        id?: string;
+        element?: VisualSelectedElement;
+        nodes?: VisualStructureNode[];
+        isNew?: boolean;
+      };
+      if (msg.source === VISUAL_EDITOR_MESSAGE_SOURCE) {
+        if (msg.type === "ready") {
+          sendFullState();
+        } else if (msg.type === "structure" && Array.isArray(msg.nodes)) {
+          setStructure(msg.nodes);
+        } else if (msg.type === "selected" && msg.element) {
+          setSelectedElement(msg.element);
+          if (msg.isNew) {
+            if (msg.element.sectionId) setSelectedSectionId(msg.element.sectionId);
+            setRightTab("style");
+          }
+        } else if (msg.type === "deselected") {
+          setSelectedElement(null);
+        }
+        return;
+      }
       if (msg.type === "select-section" && msg.id) {
         setSelectedSectionId(msg.id);
       }
     }
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, []);
+  }, [sendFullState]);
 
   function pushHistory(newSections: SiteSection[], newTheme: SiteTheme) {
     const entry: HistoryEntry = { sections: newSections, theme: newTheme };
@@ -113,15 +195,19 @@ export function SiteBuilder({
     setHistoryIndex(newHistory.length - 1);
   }
 
+  function restoreHistory(entry: HistoryEntry) {
+    sectionsRef.current = entry.sections;
+    setSections(entry.sections);
+    setTheme(entry.theme);
+    scheduleSave(entry.sections, entry.theme);
+  }
+
   function undo() {
     if (historyIndex > 0) {
       const idx = historyIndex - 1;
       setHistoryIndex(idx);
       const entry = history[idx];
-      if (entry) {
-        setSections(entry.sections);
-        setTheme(entry.theme);
-      }
+      if (entry) restoreHistory(entry);
     }
   }
 
@@ -130,14 +216,12 @@ export function SiteBuilder({
       const idx = historyIndex + 1;
       setHistoryIndex(idx);
       const entry = history[idx];
-      if (entry) {
-        setSections(entry.sections);
-        setTheme(entry.theme);
-      }
+      if (entry) restoreHistory(entry);
     }
   }
 
   function updateSections(newSections: SiteSection[]) {
+    sectionsRef.current = newSections;
     setSections(newSections);
     pushHistory(newSections, theme);
     scheduleSave(newSections, theme);
@@ -221,6 +305,50 @@ export function SiteBuilder({
     updateSections(sections.map((s) => (s.id === id ? { ...s, content } : s)));
   }
 
+  function updateSelectedVisual(updater: (current: VisualOverrides) => VisualOverrides) {
+    const sectionId = selectedElement?.sectionId;
+    if (!sectionId) return;
+    updateSections(
+      sectionsRef.current.map((s) => {
+        if (s.id !== sectionId) return s;
+        const visual = updater(s.visual ?? { styles: [], texts: [] });
+        const isEmpty = visual.styles.length === 0 && visual.texts.length === 0;
+        return { ...s, visual: isEmpty ? undefined : visual };
+      }),
+    );
+  }
+
+  function handleStyleChange(property: string, value: string | null) {
+    if (!selectedElement) return;
+    updateSelectedVisual((current) => ({
+      ...current,
+      styles: withStyleOverride(current.styles, selectedElement.selector, property, value),
+    }));
+  }
+
+  function handleTextChange(text: string | null) {
+    if (!selectedElement) return;
+    updateSelectedVisual((current) => ({
+      ...current,
+      texts: withTextOverride(current.texts, selectedElement.selector, text),
+    }));
+  }
+
+  function resetSelectedElement() {
+    if (!selectedElement) return;
+    const { selector } = selectedElement;
+    updateSelectedVisual((current) => ({
+      styles: current.styles.filter((rule) => rule.selector !== selector),
+      texts: current.texts.filter((rule) => rule.selector !== selector),
+    }));
+  }
+
+  function toggleStructure() {
+    const open = !(structureOpen && editActive);
+    setStructureOpen(open);
+    if (open) setEditActive(true);
+  }
+
   function swapBlock(id: string, starterSlug: string) {
     const starter = STARTER_BLOCKS.find((b) => b.slug === starterSlug);
     if (!starter) return;
@@ -241,17 +369,41 @@ export function SiteBuilder({
               itemId: `starter:${starterSlug}`,
               versionId: `starter:${starterSlug}`,
               content: newContent,
+              // Element edits point at the old block's markup.
+              visual: undefined,
             }
           : s,
       ),
     );
   }
 
-  // Build preview HTML
+  // Build preview HTML. Element edits are left out and applied live through the
+  // bridge, so editing an element does not reload the preview.
   const previewHtml = React.useMemo(() => {
-    const resolved = resolveSiteSections(sections, fragments);
-    return renderPage(theme, resolved, { mode: "preview" });
+    const withoutVisual = sections.map((s) => ({ ...s, visual: undefined }));
+    const resolved = resolveSiteSections(withoutVisual, fragments);
+    return injectVisualEditorBridge(renderPage(theme, resolved, { mode: "preview" }));
   }, [sections, theme, fragments]);
+
+  // A changed document reloads the iframe, which drops its selection.
+  React.useEffect(() => {
+    setSelectedElement(null);
+  }, [previewHtml]);
+
+  const selectedElementVisual = selectedElement
+    ? sections.find((s) => s.id === selectedElement.sectionId)?.visual
+    : undefined;
+
+  const structureNames = React.useMemo(
+    () =>
+      Object.fromEntries(
+        sections.map((s) => [
+          s.id,
+          sectionNames[s.itemId] ?? s.slot.charAt(0).toUpperCase() + s.slot.slice(1),
+        ]),
+      ),
+    [sections, sectionNames],
+  );
 
   const selectedStarter = selectedSection?.versionId.startsWith("starter:")
     ? STARTER_BLOCKS.find((b) => b.slug === selectedSection.versionId.replace("starter:", ""))
@@ -333,6 +485,31 @@ export function SiteBuilder({
               </Button>
             );
           })}
+          <Separator orientation="vertical" className="mx-1 h-5" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("h-8 gap-1.5 text-xs", editActive && "bg-primary/10 text-primary")}
+            onClick={() => setEditActive((value) => !value)}
+            aria-pressed={editActive}
+            title="Click elements in the preview to edit them"
+          >
+            <MousePointer2 className="h-3.5 w-3.5" />
+            Edit elements
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "h-8 gap-1.5 text-xs",
+              structureOpen && editActive && "bg-primary/10 text-primary",
+            )}
+            onClick={toggleStructure}
+            aria-pressed={structureOpen && editActive}
+          >
+            <ListTree className="h-3.5 w-3.5" />
+            Structure
+          </Button>
           <Separator orientation="vertical" className="mx-1 h-5" />
           <Button
             variant="outline"
@@ -459,6 +636,7 @@ export function SiteBuilder({
               className="block w-full border-0"
               style={{ height: "100vh", minHeight: 600 }}
               title="Site preview"
+              onLoad={sendFullState}
             />
           </div>
         </div>
@@ -477,6 +655,9 @@ export function SiteBuilder({
                 </p>
               </div>
               <TabsList className="h-9 w-full shrink-0 rounded-none border-b">
+                <TabsTrigger value="style" className="flex-1 text-xs">
+                  Element
+                </TabsTrigger>
                 <TabsTrigger value="content" className="flex-1 text-xs">
                   Content
                 </TabsTrigger>
@@ -484,6 +665,38 @@ export function SiteBuilder({
                   Block
                 </TabsTrigger>
               </TabsList>
+              <TabsContent value="style" className="m-0 flex-1 overflow-y-auto">
+                {selectedElement ? (
+                  <VisualStylePanel
+                    selected={selectedElement}
+                    rule={selectedElementVisual?.styles.find(
+                      (rule) => rule.selector === selectedElement.selector,
+                    )}
+                    textOverridden={
+                      !!selectedElementVisual?.texts.some(
+                        (rule) => rule.selector === selectedElement.selector,
+                      )
+                    }
+                    onStyleChange={handleStyleChange}
+                    onTextChange={handleTextChange}
+                    onResetText={() => handleTextChange(null)}
+                    onResetElement={resetSelectedElement}
+                    onSelectAncestor={(selector) =>
+                      sendToPreview({
+                        type: "select-selector",
+                        selector,
+                        sectionId: selectedElement.sectionId,
+                      })
+                    }
+                  />
+                ) : (
+                  <p className="text-muted-foreground p-3 text-xs">
+                    {editActive
+                      ? "Click any element in the preview or in Structure to edit it."
+                      : "Turn on Edit elements to change text and styles."}
+                  </p>
+                )}
+              </TabsContent>
               <TabsContent value="content" className="m-0 flex-1 overflow-y-auto p-3">
                 {selectedBlockJson && selectedBlockJson.fields.length > 0 ? (
                   <ContentForm
@@ -495,7 +708,7 @@ export function SiteBuilder({
                   <p className="text-muted-foreground text-xs">
                     {selectedSection.versionId.startsWith("starter:")
                       ? "No editable fields."
-                      : "This template is rendered as-is. Use Theme to adjust the site colors and fonts."}
+                      : "This template has no content fields. Click any element in the preview to edit it, or use Theme to adjust the site colors and fonts."}
                   </p>
                 )}
               </TabsContent>
@@ -534,6 +747,30 @@ export function SiteBuilder({
           )}
         </div>
       </div>
+
+      {structureOpen && editActive && (
+        <StructurePanel
+          nodes={structure}
+          selected={selectedElement}
+          sectionNames={structureNames}
+          onSelect={(node) =>
+            sendToPreview({
+              type: node.selectable ? "select-selector" : "scroll-to-selector",
+              selector: node.selector,
+              sectionId: node.sectionId,
+              scroll: true,
+            })
+          }
+          onHover={(node) =>
+            sendToPreview({
+              type: "hover-selector",
+              selector: node?.selector,
+              sectionId: node?.sectionId,
+            })
+          }
+          onClose={() => setStructureOpen(false)}
+        />
+      )}
 
       {showExport && (
         <ExportDialog

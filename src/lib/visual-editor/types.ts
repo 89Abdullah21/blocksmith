@@ -43,6 +43,22 @@ export interface VisualSelectedElement {
   computed: Record<string, string>;
 }
 
+/** One element in the page outline shown by the structure panel. */
+export interface VisualStructureNode {
+  selector: string;
+  /** Present when the element lives inside a site section wrapper. */
+  sectionId?: string;
+  tag: string;
+  kind: VisualElementKind;
+  /** Text snippet, alt text, id or class that helps identify the element. */
+  detail: string;
+  /** True for the top-level node of a site section. */
+  isSection?: boolean;
+  /** False for grouping nodes that cannot be styled themselves. */
+  selectable: boolean;
+  children: VisualStructureNode[];
+}
+
 export type VisualStyleControl =
   | {
       kind: "color";

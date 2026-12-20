@@ -16,6 +16,7 @@ import {
   ExternalLink,
   GripVertical,
   Layers,
+  ListTree,
   Loader2,
   Lock,
   Monitor,
@@ -52,20 +53,17 @@ import {
   TEMPLATE_GROUP_ORDER,
   resolveTemplateGroup,
 } from "@/lib/sites/template-groups";
+import { StructurePanel } from "@/components/preview/structure-panel";
 import { VisualStylePanel } from "@/components/preview/visual-style-panel";
 import {
   injectVisualEditorBridge,
   VISUAL_EDITOR_MESSAGE_SOURCE,
 } from "@/lib/visual-editor/bridge-script";
-import {
-  scopeVisualSelector,
-  sectionScopeSelector,
-} from "@/lib/visual-editor/css";
+import { buildSectionBridgePayload, withStyleOverride } from "@/lib/visual-editor/overrides";
 import type {
   VisualOverrides,
   VisualSelectedElement,
-  VisualStyleRule,
-  VisualTextRule,
+  VisualStructureNode,
 } from "@/lib/visual-editor/types";
 import type { SiteSection, SiteTheme } from "@/types/database";
 
@@ -100,30 +98,6 @@ const PREVIEW_WIDTHS: Record<PreviewDevice, number> = {
   mobile: 375,
 };
 
-interface ComposerBridgePayload {
-  styles: VisualStyleRule[];
-  texts: VisualTextRule[];
-}
-
-function buildComposerBridgePayload(
-  visuals: Record<string, VisualOverrides>,
-): ComposerBridgePayload {
-  const styles: VisualStyleRule[] = [];
-  const texts: VisualTextRule[] = [];
-  for (const [sectionId, visual] of Object.entries(visuals)) {
-    const scope = sectionScopeSelector(sectionId);
-    for (const rule of visual.styles) {
-      const selector = scopeVisualSelector(rule.selector, scope);
-      if (selector) styles.push({ selector, styles: rule.styles });
-    }
-    for (const rule of visual.texts) {
-      const selector = scopeVisualSelector(rule.selector, scope);
-      if (selector) texts.push({ selector, text: rule.text });
-    }
-  }
-  return { styles, texts };
-}
-
 interface SiteComposerProps {
   templates: ComposerTemplate[];
   defaultName: string;
@@ -155,6 +129,8 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   const [visuals, setVisuals] = React.useState<Record<string, VisualOverrides>>({});
   const [selectedElement, setSelectedElement] = React.useState<VisualSelectedElement | null>(null);
   const [editActive, setEditActive] = React.useState(true);
+  const [structureOpen, setStructureOpen] = React.useState(false);
+  const [structure, setStructure] = React.useState<VisualStructureNode[]>([]);
   const [rightTab, setRightTab] = React.useState<"order" | "style">("style");
   const previewIframeRef = React.useRef<HTMLIFrameElement>(null);
   const visualsRef = React.useRef<Record<string, VisualOverrides>>({});
@@ -218,7 +194,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   }, []);
 
   const sendFullState = React.useCallback(() => {
-    const payload = buildComposerBridgePayload(visualsRef.current);
+    const payload = buildSectionBridgePayload(visualsRef.current);
     sendToPreview({ type: "set-active", active: editActiveRef.current });
     sendToPreview({ type: "set-overrides", overrides: payload.styles, keepStored: true });
     sendToPreview({ type: "set-text-overrides", texts: payload.texts });
@@ -240,7 +216,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   React.useEffect(() => {
     visualsRef.current = visuals;
-    const payload = buildComposerBridgePayload(visuals);
+    const payload = buildSectionBridgePayload(visuals);
     sendToPreview({ type: "set-overrides", overrides: payload.styles, keepStored: true });
     sendToPreview({ type: "set-text-overrides", texts: payload.texts });
   }, [visuals, sendToPreview]);
@@ -255,6 +231,8 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
         source?: string;
         type?: string;
         element?: VisualSelectedElement;
+        nodes?: VisualStructureNode[];
+        isNew?: boolean;
       };
       if (msg.source !== VISUAL_EDITOR_MESSAGE_SOURCE) return;
 
@@ -264,6 +242,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
       }
       if (msg.type === "selected" && msg.element) {
         setSelectedElement(msg.element);
+        if (msg.isNew === false) return;
         setRightTab("style");
         if (
           typeof window !== "undefined" &&
@@ -271,6 +250,10 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
         ) {
           setMobilePanel("order");
         }
+        return;
+      }
+      if (msg.type === "structure" && Array.isArray(msg.nodes)) {
+        setStructure(msg.nodes);
         return;
       }
       if (msg.type === "deselected") {
@@ -302,26 +285,10 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   function handleStyleChange(property: string, value: string | null) {
     if (!selectedElement?.sectionId) return;
     const { sectionId, selector } = selectedElement;
-    updateVisual(sectionId, (current) => {
-      const styles = current.styles.map((rule) => ({
-        selector: rule.selector,
-        styles: { ...rule.styles },
-      }));
-      const index = styles.findIndex((rule) => rule.selector === selector);
-      const nextStyles = index >= 0 ? { ...styles[index]!.styles } : {};
-      if (value === null || value.trim() === "") {
-        delete nextStyles[property];
-      } else {
-        nextStyles[property] = value;
-      }
-      if (index >= 0) {
-        if (Object.keys(nextStyles).length === 0) styles.splice(index, 1);
-        else styles[index] = { selector, styles: nextStyles };
-      } else if (Object.keys(nextStyles).length > 0) {
-        styles.push({ selector, styles: nextStyles });
-      }
-      return { ...current, styles };
-    });
+    updateVisual(sectionId, (current) => ({
+      ...current,
+      styles: withStyleOverride(current.styles, selector, property, value),
+    }));
   }
 
   function handleTextChange(text: string) {
@@ -362,6 +329,17 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     if (!selectedSectionId) return;
     sendToPreview({ type: "select-selector", selector, sectionId: selectedSectionId });
   }
+
+  function toggleStructure() {
+    const open = !(structureOpen && editActive);
+    setStructureOpen(open);
+    if (open) setEditActive(true);
+  }
+
+  const structureNames = React.useMemo(
+    () => Object.fromEntries(selected.map((entry) => [entry.uid, entry.template.name])),
+    [selected],
+  );
 
   const templatePreviewHtml = React.useMemo(() => {
     if (!previewTemplate) return null;
@@ -1157,6 +1135,17 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                       <MousePointer2 className="h-3 w-3" />
                       {editActive ? "Editing preview" : "Edit in preview"}
                     </Button>
+                    <Button
+                      type="button"
+                      variant={structureOpen && editActive ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 gap-1.5 px-2.5 text-[11px]"
+                      onClick={toggleStructure}
+                      aria-pressed={structureOpen && editActive}
+                    >
+                      <ListTree className="h-3 w-3" />
+                      Structure
+                    </Button>
                     {visualEditCount > 0 && (
                       <button
                         type="button"
@@ -1248,6 +1237,30 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           Live editor
         </Button>
       </div>
+
+      {structureOpen && editActive && selected.length > 0 && (
+        <StructurePanel
+          nodes={structure}
+          selected={selectedElement}
+          sectionNames={structureNames}
+          onSelect={(node) =>
+            sendToPreview({
+              type: node.selectable ? "select-selector" : "scroll-to-selector",
+              selector: node.selector,
+              sectionId: node.sectionId,
+              scroll: true,
+            })
+          }
+          onHover={(node) =>
+            sendToPreview({
+              type: "hover-selector",
+              selector: node?.selector,
+              sectionId: node?.sectionId,
+            })
+          }
+          onClose={() => setStructureOpen(false)}
+        />
+      )}
 
       <Dialog
         open={previewTemplate !== null}

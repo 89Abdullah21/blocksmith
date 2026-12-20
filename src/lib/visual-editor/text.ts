@@ -377,6 +377,25 @@ function parseHtml(html: string): ParsedDocument {
   return { root, all };
 }
 
+/**
+ * Add an attribute to a top-level element, addressed the same way the visual
+ * editor does (`tag:nth-of-type(index)`). Returns null when there is no match.
+ */
+export function markTopLevelElement(
+  html: string,
+  tag: string,
+  index: number,
+  attribute: string,
+): string | null {
+  const element = parseHtml(html).root.children.find(
+    (child) => child.tag === tag && child.tagIndex === index,
+  );
+  if (!element) return null;
+  let insertAt = element.innerStart - 1;
+  if (html[insertAt - 1] === "/") insertAt -= 1;
+  return `${html.slice(0, insertAt)} ${attribute}${html.slice(insertAt)}`;
+}
+
 interface SelectorSegment {
   type: "scope" | "body" | "id" | "tag";
   id?: string;

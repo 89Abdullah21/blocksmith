@@ -54,6 +54,16 @@ function buildBridgeScript(): string {
     });
   }
 
+  function classNameOf(el) {
+    var raw = typeof el.className === "string" ? el.className : "";
+    return raw
+      .split(/\\s+/)
+      .filter(function (name) {
+        return name && name.indexOf("__bs-visual-") !== 0;
+      })
+      .join(" ");
+  }
+
   function textOf(el) {
     return String(el.textContent || "").replace(/\\s+/g, " ").trim();
   }
@@ -61,7 +71,7 @@ function buildBridgeScript(): string {
   function describe(el) {
     var tag = el.tagName.toLowerCase();
     var text = textOf(el);
-    var className = typeof el.className === "string" ? el.className.trim() : "";
+    var className = classNameOf(el);
     if (text) return tag + " · " + text.slice(0, 24);
     if (className) return tag + "." + className.split(/\\s+/)[0];
     return tag;
@@ -237,10 +247,139 @@ function buildBridgeScript(): string {
       label: describe(el),
       text: textOf(el).slice(0, 2000),
       canEditText: canEditText(el),
-      classes: typeof el.className === "string" ? el.className : "",
+      classes: classNameOf(el),
       ancestors: ancestors,
       computed: computed,
     };
+  }
+
+  // ---- Page structure (outline) ----
+
+  var SKIP_STRUCTURE_TAGS = {
+    script: 1, style: 1, link: 1, meta: 1, title: 1, base: 1,
+    noscript: 1, template: 1, br: 1, wbr: 1, source: 1, track: 1, param: 1
+  };
+  var MAX_STRUCTURE_NODES = 3000;
+  var structureObserver = null;
+  var structureTimer = null;
+  var lastStructure = "";
+
+  function contentChildren(el) {
+    var result = [];
+    for (var i = 0; i < el.children.length; i++) {
+      if (!SKIP_STRUCTURE_TAGS[el.children[i].tagName.toLowerCase()]) result.push(el.children[i]);
+    }
+    return result;
+  }
+
+  function structureDetail(el, kind, childCount) {
+    var isLeaf = childCount === 0;
+    if (kind === "heading" || kind === "button" || kind === "text" || isLeaf) {
+      var text = textOf(el) || el.getAttribute("aria-label") || "";
+      if (!text && kind === "image") text = el.getAttribute("alt") || "";
+      if (!text) text = el.getAttribute("placeholder") || el.getAttribute("value") || "";
+      if (text) return text.slice(0, 60);
+    }
+    if (el.id) return "#" + el.id;
+    var className = classNameOf(el);
+    return className ? "." + className.split(" ")[0] : "";
+  }
+
+  function structureNode(el, sectionId, budget) {
+    budget.left--;
+    var tag = el.tagName.toLowerCase();
+    var kind = detectKind(el);
+    var childEls = tag === "svg" ? [] : contentChildren(el);
+    var children = [];
+    for (var i = 0; i < childEls.length && budget.left > 0; i++) {
+      children.push(structureNode(childEls[i], sectionId, budget));
+    }
+    return {
+      selector: selectorFor(el),
+      sectionId: sectionId || undefined,
+      tag: tag,
+      kind: kind,
+      detail: structureDetail(el, kind, childEls.length),
+      selectable: true,
+      children: children
+    };
+  }
+
+  function buildStructure() {
+    var budget = { left: MAX_STRUCTURE_NODES };
+    var wrappers = document.querySelectorAll("[data-section-id]");
+    var nodes = [];
+    var i;
+    if (wrappers.length === 0) {
+      var roots = document.body ? contentChildren(document.body) : [];
+      for (i = 0; i < roots.length && budget.left > 0; i++) {
+        nodes.push(structureNode(roots[i], "", budget));
+      }
+      return nodes;
+    }
+    for (i = 0; i < wrappers.length; i++) {
+      var sectionId = String(wrappers[i].getAttribute("data-section-id") || "");
+      var children = [];
+      var childEls = contentChildren(wrappers[i]);
+      for (var j = 0; j < childEls.length && budget.left > 0; j++) {
+        children.push(structureNode(childEls[j], sectionId, budget));
+      }
+      if (children.length === 1) {
+        children[0].isSection = true;
+        nodes.push(children[0]);
+      } else {
+        // The wrapper only exists in the preview, so it groups but is not editable.
+        nodes.push({
+          selector: ":scope",
+          sectionId: sectionId,
+          tag: "",
+          kind: "section",
+          detail: "",
+          isSection: true,
+          selectable: false,
+          children: children
+        });
+      }
+    }
+    return nodes;
+  }
+
+  function postStructure() {
+    var nodes = buildStructure();
+    var serialized = JSON.stringify(nodes);
+    if (serialized === lastStructure) return;
+    lastStructure = serialized;
+    post({ type: "structure", nodes: nodes });
+  }
+
+  function scheduleStructure() {
+    if (structureTimer) return;
+    structureTimer = setTimeout(function () {
+      structureTimer = null;
+      if (active) postStructure();
+    }, 200);
+  }
+
+  function watchStructure(enabled) {
+    if (!enabled) {
+      if (structureObserver) structureObserver.disconnect();
+      structureObserver = null;
+      return;
+    }
+    postStructure();
+    if (structureObserver || !document.body || !window.MutationObserver) return;
+    structureObserver = new MutationObserver(scheduleStructure);
+    structureObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+  }
+
+  // Section wrappers are not part of the exported page: edit their content root.
+  function editableTarget(el) {
+    if (el && el.hasAttribute("data-section-id")) return contentChildren(el)[0] || null;
+    return el;
   }
 
   function collectTextNodes(root) {
@@ -340,9 +479,10 @@ function buildBridgeScript(): string {
     if (selectedEl && selectedEl.isConnected) postSelection();
   }
 
-  function postSelection() {
+  // isNew separates a fresh selection from a refresh of the current one.
+  function postSelection(isNew) {
     if (!selectedEl || !selectedEl.isConnected) return;
-    post({ type: "selected", element: selectionInfo(selectedEl) });
+    post({ type: "selected", element: selectionInfo(selectedEl), isNew: isNew === true });
   }
 
   function clearHover() {
@@ -350,6 +490,14 @@ function buildBridgeScript(): string {
       hoveredEl.classList.remove("__bs-visual-hover");
       hoveredEl = null;
     }
+  }
+
+  function hoverElement(el) {
+    if (hoveredEl === el) return;
+    clearHover();
+    if (!el) return;
+    hoveredEl = el;
+    if (el !== selectedEl) el.classList.add("__bs-visual-hover");
   }
 
   function selectElement(el) {
@@ -361,7 +509,7 @@ function buildBridgeScript(): string {
     }
     selectedEl.classList.remove("__bs-visual-hover");
     selectedEl.classList.add("__bs-visual-selected");
-    postSelection();
+    postSelection(true);
   }
 
   function setActive(next) {
@@ -374,6 +522,7 @@ function buildBridgeScript(): string {
       clearHover();
       if (selectedEl) selectElement(null);
     }
+    watchStructure(active);
   }
 
   function applyOverrides(overrides, keepStored) {
@@ -413,6 +562,8 @@ function buildBridgeScript(): string {
       var control = target.closest("a, button, [role='button'], input, select, textarea");
       var el = control || target;
       if (!el || el === document.body || el === document.documentElement) return;
+      el = editableTarget(el);
+      if (!el) return;
       clearHover();
       selectElement(el);
     },
@@ -428,9 +579,7 @@ function buildBridgeScript(): string {
       var control = target.closest("a, button, [role='button']");
       var el = control || target;
       if (!el || el === document.body || el === document.documentElement) return;
-      if (hoveredEl && hoveredEl !== el) hoveredEl.classList.remove("__bs-visual-hover");
-      hoveredEl = el;
-      if (el !== selectedEl) el.classList.add("__bs-visual-hover");
+      hoverElement(editableTarget(el));
     },
     true,
   );
@@ -481,11 +630,18 @@ function buildBridgeScript(): string {
     } else if (data.type === "set-text-overrides") {
       applyTextRules(data.texts);
     } else if (data.type === "select-selector") {
-      var el = elementForSelector(data.selector, data.sectionId);
+      var el = editableTarget(elementForSelector(data.selector, data.sectionId));
       if (el) {
-        setActive(true);
+        if (!active) setActive(true);
+        clearHover();
         selectElement(el);
+        if (data.scroll) el.scrollIntoView({ behavior: "smooth", block: "center" });
       }
+    } else if (data.type === "hover-selector") {
+      hoverElement(active ? elementForSelector(data.selector, data.sectionId) : null);
+    } else if (data.type === "scroll-to-selector") {
+      var scrollTarget = elementForSelector(data.selector, data.sectionId);
+      if (scrollTarget) scrollTarget.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
 

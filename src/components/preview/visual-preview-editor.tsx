@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Copy,
   ExternalLink,
+  ListTree,
   Loader2,
   MousePointer2,
   RefreshCw,
@@ -23,11 +24,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { StructurePanel } from "./structure-panel";
 import { VisualStylePanel } from "./visual-style-panel";
 import {
   injectVisualEditorBridge,
   VISUAL_EDITOR_MESSAGE_SOURCE,
 } from "@/lib/visual-editor/bridge-script";
+import { withStyleOverride } from "@/lib/visual-editor/overrides";
 import { applyStoredVisualTextOverrides } from "@/lib/visual-editor/text";
 import {
   saveVisualEditsAction,
@@ -35,6 +38,7 @@ import {
 } from "@/app/actions/item-files";
 import type {
   VisualSelectedElement,
+  VisualStructureNode,
   VisualStyleRule,
   VisualTextRule,
 } from "@/lib/visual-editor/types";
@@ -89,6 +93,8 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
   const [device, setDevice] = React.useState<DeviceMode>("desktop");
   const [active, setActive] = React.useState(false);
   const [selected, setSelected] = React.useState<VisualSelectedElement | null>(null);
+  const [structureOpen, setStructureOpen] = React.useState(false);
+  const [structure, setStructure] = React.useState<VisualStructureNode[]>([]);
   const [overrides, setOverrides] = React.useState<VisualStyleRule[]>(() =>
     cloneRules(editor.initialOverrides),
   );
@@ -195,6 +201,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
         lineno?: number;
         active?: boolean;
         element?: VisualSelectedElement;
+        nodes?: VisualStructureNode[];
       };
 
       if (msg.source === VISUAL_EDITOR_MESSAGE_SOURCE) {
@@ -204,6 +211,10 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
         }
         if (msg.type === "selected" && msg.element) {
           setSelected(msg.element);
+          return;
+        }
+        if (msg.type === "structure" && Array.isArray(msg.nodes)) {
+          setStructure(msg.nodes);
           return;
         }
         if (msg.type === "deselected") {
@@ -244,23 +255,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
   function handleStyleChange(property: string, value: string | null) {
     if (!selected) return;
     const selector = selected.selector;
-    setOverrides((prev) => {
-      const next = cloneRules(prev);
-      const index = next.findIndex((rule) => rule.selector === selector);
-      const styles = index >= 0 ? { ...next[index]!.styles } : {};
-      if (value === null || value.trim() === "") {
-        delete styles[property];
-      } else {
-        styles[property] = value;
-      }
-      if (index >= 0) {
-        if (Object.keys(styles).length === 0) next.splice(index, 1);
-        else next[index] = { selector, styles };
-      } else if (Object.keys(styles).length > 0) {
-        next.push({ selector, styles });
-      }
-      return next;
-    });
+    setOverrides((prev) => withStyleOverride(prev, selector, property, value));
   }
 
   function handleTextChange(text: string) {
@@ -291,6 +286,12 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
 
   function selectAncestor(selector: string) {
     sendToIframe({ type: "select-selector", selector });
+  }
+
+  function toggleStructure() {
+    const open = !(structureOpen && active);
+    setStructureOpen(open);
+    if (open) setActive(true);
   }
 
   function openCopyForm() {
@@ -408,6 +409,22 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
           >
             <MousePointer2 className="h-3.5 w-3.5" />
             {active ? "Editing preview" : "Edit in preview"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "h-7 gap-1.5 px-2.5 text-xs",
+              structureOpen &&
+                active &&
+                "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+            )}
+            onClick={toggleStructure}
+            aria-pressed={structureOpen && active}
+          >
+            <ListTree className="h-3.5 w-3.5" />
+            Structure
           </Button>
           {errors.length > 0 && (
             <Button
@@ -625,6 +642,18 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
           </aside>
         )}
       </div>
+
+      {structureOpen && active && (
+        <StructurePanel
+          nodes={structure}
+          selected={selected}
+          onSelect={(node) =>
+            sendToIframe({ type: "select-selector", selector: node.selector, scroll: true })
+          }
+          onHover={(node) => sendToIframe({ type: "hover-selector", selector: node?.selector })}
+          onClose={() => setStructureOpen(false)}
+        />
+      )}
 
       {/* Error console */}
       {showErrors && errors.length > 0 && (
