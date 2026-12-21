@@ -75,6 +75,7 @@ import type {
   VisualStructureNode,
 } from "@/lib/visual-editor/types";
 import type { SiteSection, SiteTheme } from "@/types/database";
+import { openSandboxedPreview } from "@/lib/preview/open-sandboxed";
 
 export interface ComposerTemplate {
   id: string;
@@ -504,15 +505,9 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
 
   function openPreviewInNewTab() {
     if (!templatePreviewHtml) return;
-    const blob = new Blob([templatePreviewHtml], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const win = window.open(url, "_blank");
-    if (!win) {
-      URL.revokeObjectURL(url);
+    if (!openSandboxedPreview(templatePreviewHtml)) {
       toast.error("Your browser blocked the new tab. Allow pop-ups and try again.");
-      return;
     }
-    win.addEventListener("unload", () => URL.revokeObjectURL(url));
   }
 
   async function handleCreate() {

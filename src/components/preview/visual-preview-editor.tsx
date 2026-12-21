@@ -42,6 +42,7 @@ import type {
   VisualStyleRule,
   VisualTextRule,
 } from "@/lib/visual-editor/types";
+import { openSandboxedPreview } from "@/lib/preview/open-sandboxed";
 
 export interface VisualEditorConfig {
   itemId: string;
@@ -244,12 +245,7 @@ export function VisualPreviewEditor({ srcDoc, editor, className }: VisualPreview
   }
 
   function openFullscreen() {
-    const blob = new Blob([fullSrcDoc], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const win = window.open(url, "_blank");
-    if (win) {
-      win.addEventListener("unload", () => URL.revokeObjectURL(url));
-    }
+    openSandboxedPreview(fullSrcDoc);
   }
 
   function handleStyleChange(property: string, value: string | null) {

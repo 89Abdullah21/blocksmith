@@ -36,3 +36,11 @@ describe("safeRedirectPath", () => {
     expect(safeRedirectPath(null, "/explore")).toBe("/explore");
   });
 });
+
+describe("login redirectTo", () => {
+  it("falls back to the dashboard for off-site or missing targets", () => {
+    for (const value of ["https://evil.example", "javascript:alert(1)", "evil.example", null]) {
+      expect(safeRedirectPath(value), String(value)).toBe("/dashboard");
+    }
+  });
+});

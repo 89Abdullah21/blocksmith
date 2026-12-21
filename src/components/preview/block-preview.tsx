@@ -4,6 +4,7 @@ import * as React from "react";
 import { RefreshCw, Maximize2, ExternalLink, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { openSandboxedPreview } from "@/lib/preview/open-sandboxed";
 
 export type DeviceMode = "desktop" | "tablet" | "mobile";
 
@@ -55,12 +56,7 @@ export function BlockPreview({ srcDoc, className }: BlockPreviewProps) {
   }
 
   function openFullscreen() {
-    const blob = new Blob([srcDoc], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const win = window.open(url, "_blank");
-    if (win) {
-      win.addEventListener("unload", () => URL.revokeObjectURL(url));
-    }
+    openSandboxedPreview(srcDoc);
   }
 
   const width = DEVICE_WIDTHS[device];

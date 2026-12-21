@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import type { ItemVersion, FileManifestEntry } from "@/types/database";
 import { validateBlock } from "@/lib/blocks/validate";
 import { rateLimitUser } from "@/lib/rate-limit";
@@ -57,7 +57,9 @@ export async function restoreVersionAction(
 
   // Create new storage prefix for the restored version
   const newPrefix = `${user.id}/${itemId}/${nextNumber}`;
-  const serviceSupabase = await createServiceClient();
+  // Runs as the signed-in owner on purpose: RLS and the storage policies keep
+  // the copy inside files this user may read and their own folder.
+  const serviceSupabase = supabase;
 
   // Copy files from old prefix to new prefix
   for (const entry of version.file_manifest) {

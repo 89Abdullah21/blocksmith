@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
+import { safeRedirectPath } from "@/lib/utils";
 
 const schema = z.object({
   email: z.string().email("Please enter a valid email"),
@@ -26,7 +27,9 @@ type FormData = z.infer<typeof schema>;
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirectTo") ?? "/dashboard";
+  // Straight from the query string: only same-origin paths are allowed, so a
+  // crafted /login?redirectTo=https://evil.example cannot send people off-site.
+  const redirectTo = safeRedirectPath(searchParams.get("redirectTo"));
   const errorParam = searchParams.get("error");
   const [loading, setLoading] = React.useState(false);
   const errorToasted = React.useRef(false);
@@ -81,7 +84,7 @@ export function LoginForm() {
       const { error } = await supabase.auth.signInWithOtp({
         email: emailInput.value,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=${redirectTo}`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=${encodeURIComponent(redirectTo)}`,
         },
       });
       if (error) throw error;

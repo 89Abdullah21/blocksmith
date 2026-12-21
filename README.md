@@ -179,7 +179,8 @@ In the Supabase dashboard, open **SQL Editor** and run each file in order:
 6. [`006_notifications.sql`](supabase/migrations/006_notifications.sql)
 7. [`007_rate_limit_fix.sql`](supabase/migrations/007_rate_limit_fix.sql) — rate limiter used when Redis is not configured
 8. [`008_exports_bucket.sql`](supabase/migrations/008_exports_bucket.sql) — private bucket for queued site exports (only needed with `EXPORT_QUEUE_ENABLED=true`)
-9. [`seed.sql`](supabase/seed.sql) — default categories
+9. [`009_protect_admin_flag.sql`](supabase/migrations/009_protect_admin_flag.sql) — stops users from setting `is_admin` on their own profile (required)
+10. [`seed.sql`](supabase/seed.sql) — default categories
 
 Or use the [Supabase CLI](https://supabase.com/docs/guides/cli):
 

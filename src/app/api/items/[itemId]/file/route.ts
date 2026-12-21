@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { untrustedFileHeaders } from "@/lib/files/download";
 import { bakeVisualTextOverrides, hasVisualTextOverrides } from "@/lib/visual-editor/text";
 import type { Item, ItemVersion } from "@/types/database";
 
@@ -69,11 +70,7 @@ export async function GET(
       body = bakeVisualTextOverrides(html);
     }
   }
-  return new NextResponse(body, {
-    headers: {
-      "Content-Type": entry.mime,
-      "Cache-Control": "private, max-age=300",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  // Uploaded files are untrusted: always a download, never rendered inline on
+  // this origin, and never with the uploader-supplied MIME type.
+  return new NextResponse(body, { headers: untrustedFileHeaders(entry.path) });
 }

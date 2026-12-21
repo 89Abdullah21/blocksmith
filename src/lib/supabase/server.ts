@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "@/lib/env";
@@ -40,10 +41,17 @@ export async function getClaimsUser(
   return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined };
 }
 
+/**
+ * Service-role client: bypasses RLS. Use it only for writes the signed-in user
+ * is not allowed to make themselves, and re-check access in code first.
+ *
+ * This must be a plain supabase-js client with no cookie storage. A cookie
+ * (@supabase/ssr) client sends the signed-in user's JWT as the Authorization
+ * header, so requests would run as that user and RLS would still apply.
+ */
 export async function createServiceClient() {
-  const cookieStore = await cookies();
   const { url } = getSupabaseEnv();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   if (!serviceRoleKey) {
     throw new Error(
@@ -51,22 +59,11 @@ export async function createServiceClient() {
     );
   }
 
-  return createServerClient<Database>(url, serviceRoleKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
-        } catch {
-          // Server Component - read-only
-        }
-      },
-    },
+  return createSupabaseClient<Database>(url, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
+      detectSessionInUrl: false,
     },
   });
 }

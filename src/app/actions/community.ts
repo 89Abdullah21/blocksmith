@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import type { ItemVersion, FileManifestEntry } from "@/types/database";
 import { validateBlock } from "@/lib/blocks/validate";
 import { rateLimitUser } from "@/lib/rate-limit";
@@ -218,7 +218,9 @@ export async function forkItemAction(
   > | null;
   if (!version) return { error: "Version not found" };
 
-  const serviceSupabase = await createServiceClient();
+  // Runs as the signed-in user on purpose: RLS and the storage policies limit
+  // the copy to files this user may read, and writes to their own folder.
+  const serviceSupabase = supabase;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = serviceSupabase as any;
