@@ -95,7 +95,7 @@ export default async function NotificationsPage() {
             <span className="bg-primary/10 text-primary flex h-9 w-9 items-center justify-center rounded-xl">
               <Bell className="h-4 w-4" />
             </span>
-            <h1 className="text-2xl font-bold tracking-tight">Notifications</h1>
+            <h1 className="page-title">Notifications</h1>
           </div>
           <p className="text-muted-foreground mt-1 text-sm">
             {unreadCount > 0

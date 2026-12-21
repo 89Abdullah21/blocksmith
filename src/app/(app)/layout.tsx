@@ -11,10 +11,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   if (configIssue) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center p-6">
+      <div className="relative isolate flex min-h-screen items-center justify-center p-6">
         <Atmosphere />
         <div className="glass max-w-lg rounded-3xl p-8 text-center">
-          <h1 className="text-lg font-semibold">Configuration required</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.02em]">Configuration required</h1>
           <p className="text-muted-foreground mt-2 text-sm">{configIssue}</p>
         </div>
       </div>
@@ -36,10 +36,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   if (profileRes.error?.code === "42501") {
     return (
-      <div className="relative flex min-h-screen items-center justify-center p-6">
+      <div className="relative isolate flex min-h-screen items-center justify-center p-6">
         <Atmosphere />
         <div className="glass max-w-lg rounded-3xl p-8 text-center">
-          <h1 className="text-lg font-semibold">Database permissions required</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.02em]">Database permissions required</h1>
           <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
             The Supabase API roles are missing table grants. Open the Supabase SQL Editor, run{" "}
             <code className="rounded-md bg-white/70 px-1.5 py-0.5 text-xs dark:bg-white/10">
@@ -64,7 +64,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .is("read_at", null);
 
   return (
-    <div className="bg-background relative h-dvh w-full overflow-hidden">
+    <div className="bg-background relative isolate h-dvh w-full overflow-hidden">
       <Atmosphere variant="app" />
       <AppShell
         user={{

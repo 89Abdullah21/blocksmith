@@ -1,418 +1,985 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  Boxes,
-  Check,
-  Globe,
-  Image as ImageIcon,
-  Layers,
-  Library,
-  Lock,
-  Monitor,
-  MousePointer2,
-  Palette,
-  Shield,
-  Sparkles,
-  Type,
-  Zap,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { ScrollPath } from "@/components/marketing/scroll-path";
+import { Box, Check, ChevronRight, Layers, Monitor } from "lucide-react";
+import { Blob, DotGrid } from "@/components/shared/atmosphere";
+import { GithubIcon } from "@/components/shared/github-icon";
+import { FillText, Workflow } from "@/components/marketing/workflow";
+import "./landing.css";
 
 export const metadata = {
   title: "Build websites from reusable blocks",
 };
 
-const features = [
-  {
-    icon: Library,
-    title: "Personal library",
-    description:
-      "Keep every reusable snippet, block and component in one place. Full version history, live preview, and powerful search.",
-  },
-  {
-    icon: Globe,
-    title: "Community feed",
-    description:
-      "Browse thousands of open-source blocks built by the community. Save, fork, and remix anything you find.",
-  },
-  {
-    icon: Monitor,
-    title: "Visual site builder",
-    description:
-      "Assemble a complete landing page from your blocks in minutes. One theme, instant preview, clean export.",
-  },
+const REPO = "https://github.com/89Abdullah21/blocksmith";
+
+const STACK = [
+  { name: "Next.js", weight: 600 },
+  { name: "React", weight: 500 },
+  { name: "TypeScript", weight: 700 },
+  { name: "Tailwind CSS", weight: 500, italic: true },
+  { name: "Supabase", weight: 600 },
+  { name: "Vercel", weight: 700 },
+  { name: "Monaco", weight: 500 },
+  { name: "Postgres", weight: 600 },
 ];
 
-const steps = [
-  {
-    step: "01",
-    title: "Upload or create",
-    description: "Drop in HTML files, a ZIP, or write code directly in the Monaco editor.",
-  },
-  {
-    step: "02",
-    title: "Preview live",
-    description: "See your block render instantly in a sandboxed iframe at any device width.",
-  },
-  {
-    step: "03",
-    title: "Assemble a site",
-    description: "Pick one block per section, set your theme, and build a full landing page.",
-  },
-  {
-    step: "04",
-    title: "Export & deploy",
-    description: "Download a clean ZIP with index.html + credits. Host anywhere for free.",
-  },
+const SECTIONS = [
+  ["Header", "Glass navbar"],
+  ["Hero", "Split image"],
+  ["Features", "Three up"],
+  ["Pricing", "Two tiers"],
+  ["Story", "Image left"],
+  ["Call to action", "Banner"],
+  ["Footer", "Simple"],
+] as const;
+
+const CHECKS = [
+  "Checked for risky code and leaked API keys",
+  "Unsafe file paths in the ZIP skipped",
+  "Preview sandboxed, with no cookies and no network",
+  "Saved as v1, visible only to you",
 ];
 
-const stack = ["Next.js 16", "React 19", "TypeScript", "Tailwind CSS v4", "Supabase", "shadcn/ui"];
-
-const blockList = [
-  { icon: PanelTopIcon, label: "Header / Nav", tone: "bg-indigo-100 text-indigo-600" },
-  { icon: Sparkles, label: "Hero section", tone: "bg-sky-100 text-sky-600" },
-  { icon: Layers, label: "Feature grid", tone: "bg-emerald-100 text-emerald-600" },
-  { icon: Palette, label: "Pricing table", tone: "bg-amber-100 text-amber-600" },
-  { icon: Type, label: "Testimonials", tone: "bg-rose-100 text-rose-600" },
-];
-
-function PanelTopIcon({ className }: { className?: string }) {
-  return <Monitor className={className} />;
+function Cursor({ fill }: { fill: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill={fill} stroke="#fff" strokeWidth="1.4">
+      <path d="M4 3l16 8.5-6.8 1.9L10.2 20z" />
+    </svg>
+  );
 }
 
-export default function HomePage() {
+function Logo({ href = "/" }: { href?: string }) {
   return (
-    <ScrollPath>
-      {/* Hero */}
-      <section className="relative overflow-hidden pt-20 pb-12 sm:pt-28">
-        <div data-path-side="right" className="mx-auto max-w-6xl px-6 text-center">
-          <div className="glass-subtle text-muted-foreground mx-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium">
-            <span className="bg-primary/10 text-primary flex h-5 w-5 items-center justify-center rounded-full">
-              <Zap className="h-3 w-3" />
-            </span>
-            Free &amp; open source — no credit card
+    <Link className="logo" href={href}>
+      <Box className="ic" strokeWidth={1.9} />
+      Blocksmith
+    </Link>
+  );
+}
+
+export default function LandingPage() {
+  return (
+    <div className="lp">
+      <div className="lp-head">
+        <header className="lp-bar gd">
+          <Logo />
+          <nav className="lp-nav" aria-label="Main">
+            <a href="#workflow">How it works</a>
+            <Link href="/explore">Explore</Link>
+            <a href={`${REPO}/tree/main/docs`} target="_blank" rel="noreferrer">
+              Docs
+            </a>
+          </nav>
+          <div className="lp-cta">
+            <Link className="sgn" href="/login">
+              Sign in
+            </Link>
+            <Link className="gs" href="/signup">
+              Get started
+            </Link>
+          </div>
+        </header>
+      </div>
+
+      <main>
+        {/* ---------- hero ---------- */}
+        <section className="hero">
+          <div className="bg" aria-hidden>
+            <DotGrid mask="radial-gradient(ellipse 70% 50% at 50% 26%, #000 20%, transparent 75%)" />
+            <Blob
+              tone="teal"
+              strength={0.42}
+              style={{ left: "-16%", top: "34%", width: "62%", height: "70%" }}
+            />
+            <Blob
+              tone="amber"
+              strength={0.22}
+              style={{
+                right: "-14%",
+                top: "30%",
+                width: "56%",
+                height: "64%",
+                animationDuration: "26s",
+                animationDelay: "-8s",
+              }}
+            />
+            <Blob
+              tone="indigo"
+              strength={0.24}
+              style={{
+                left: "26%",
+                top: "-12%",
+                width: "52%",
+                height: "56%",
+                animationDuration: "18s",
+                animationDelay: "-4s",
+              }}
+            />
+            <Blob
+              tone="violet"
+              strength={0.22}
+              style={{
+                right: "8%",
+                top: "62%",
+                width: "40%",
+                height: "40%",
+                animationDuration: "22s",
+                animationDelay: "-12s",
+              }}
+            />
           </div>
 
-          <h1 className="mx-auto mt-7 max-w-4xl text-4xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl">
-            Build websites from{" "}
-            <span className="bg-gradient-to-r from-indigo-600 via-sky-500 to-slate-900 bg-clip-text text-transparent dark:from-indigo-300 dark:via-sky-300 dark:to-white">
-              reusable blocks
-            </span>
-          </h1>
-
-          <p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed text-balance sm:text-lg">
-            A developer tool for building, organizing, and sharing frontend blocks. Assemble
-            complete landing pages with a visual builder and export clean, production-ready HTML.
-          </p>
-
-          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button asChild size="lg" className="w-full rounded-full px-7 sm:w-auto">
-              <Link href="/signup">
-                Get started free
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="lg"
-              className="w-full rounded-full px-7 sm:w-auto"
-            >
-              <Link href="/explore">Browse community blocks</Link>
-            </Button>
-          </div>
-
-          <div className="text-muted-foreground mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs">
-            {["No credit card required", "Open source forever", "Export clean HTML"].map((item) => (
-              <span key={item} className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
-                {item}
+          <div className="in-wrap">
+            <h1>
+              <span className="w">Build</span>{" "}
+              <span className="w" style={{ animationDelay: ".08s" }}>
+                websites
+              </span>{" "}
+              <span className="w" style={{ animationDelay: ".16s" }}>
+                from
               </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Builder preview */}
-      <section id="builder" className="relative py-16 sm:py-20">
-        <div data-path-side="left" className="mx-auto max-w-6xl px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-              See it in action
-            </h2>
-            <p className="text-muted-foreground mt-3">
-              Compose sections, tune the theme, and preview instantly — no build step needed.
+              <br />
+              <span className="w sel-box" style={{ animationDelay: ".28s" }}>
+                reusable
+                <i aria-hidden />
+                <i aria-hidden />
+                <i aria-hidden />
+                <i aria-hidden />
+                <span className="cur you" aria-hidden>
+                  <Cursor fill="#5B7CFF" />
+                  <b>You</b>
+                </span>
+              </span>
+              <span className="w" style={{ position: "relative", animationDelay: ".4s" }}>
+                bl<span className="sr">o</span>
+                <svg className="ast" viewBox="0 0 24 24" aria-hidden>
+                  <path d="M12 2.2v19.6M2.2 12h19.6M5.1 5.1l13.8 13.8M18.9 5.1 5.1 18.9" />
+                </svg>
+                cks
+                <span className="cur mara" aria-hidden>
+                  <Cursor fill="#1FB89A" />
+                  <b>Mara</b>
+                </span>
+              </span>
+            </h1>
+            <p className="sub">
+              Keep every section you build in one library, borrow the community’s best, and ship
+              full landing pages as clean HTML.
             </p>
+            <div className="ctas">
+              <Link className="btn btn-w" href="/signup">
+                <span
+                  className="shine"
+                  style={{
+                    background:
+                      "linear-gradient(90deg,rgba(91,124,255,0),rgba(91,124,255,.28),rgba(91,124,255,0))",
+                  }}
+                />
+                <span>Get started</span>
+                <ChevronRight className="ic" />
+              </Link>
+              <Link className="btn gd" href="/explore" style={{ color: "#fff", fontWeight: 500 }}>
+                Browse blocks
+              </Link>
+            </div>
           </div>
 
-          <div className="glass-strong hover-lift mt-10 overflow-hidden rounded-3xl p-2 sm:p-2.5">
-            {/* Window chrome */}
-            <div className="flex h-10 items-center gap-2 px-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+          <div className="mock" aria-hidden>
+            <div className="halo" />
+            <div className="floaters">
+              <div className="fc" style={{ transform: "rotate(-4deg)" }}>
+                <span
+                  className="th"
+                  style={{ background: "#F3F1EC", display: "flex", gap: 3, padding: "9px 7px" }}
+                >
+                  <i style={{ flex: 1, background: "#D9D3C8", borderRadius: 2 }} />
+                  <i style={{ flex: 1, background: "#2B2118", borderRadius: 2 }} />
+                </span>
+                <span>
+                  <b>Pricing, two tiers</b>
+                  <small>From your library</small>
+                </span>
               </div>
-              <div className="text-muted-foreground mx-auto hidden h-6 w-full max-w-xs items-center justify-center gap-1.5 rounded-lg border border-white/60 bg-white/55 text-[11px] sm:flex dark:border-white/10 dark:bg-white/5">
-                <Lock className="h-3 w-3" />
-                blocksmith.app/builder
+              <div
+                className="fc"
+                style={{
+                  transform: "translate(30px,-6px) rotate(2.5deg)",
+                  animationDelay: "-2s",
+                  animationDuration: "7s",
+                }}
+              >
+                <span
+                  className="th"
+                  style={{
+                    background: "#1A1C22",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "0 6px",
+                  }}
+                >
+                  <i style={{ height: 4, width: 12, background: "#fff", borderRadius: 2 }} />
+                  <i
+                    style={{
+                      height: 8,
+                      width: 16,
+                      background: "rgba(255,255,255,.35)",
+                      borderRadius: 4,
+                    }}
+                  />
+                </span>
+                <span>
+                  <b>Glass navbar</b>
+                  <small>Forked from the community</small>
+                </span>
               </div>
-              <div className="w-6" />
+              <div
+                className="fc"
+                style={{
+                  transform: "translate(8px,-12px) rotate(-1.5deg)",
+                  animationDelay: "-4s",
+                  animationDuration: "5.5s",
+                }}
+              >
+                <span
+                  className="th"
+                  style={{
+                    background: "#E9DCC9",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 4,
+                    padding: "0 6px",
+                  }}
+                >
+                  <i style={{ flex: 1, height: 4, background: "#2B2118", borderRadius: 2 }} />
+                  <i style={{ width: 14, height: 22, background: "#2B2118", borderRadius: 3 }} />
+                </span>
+                <span>
+                  <b>Hero, split image</b>
+                  <small>Drag onto the page</small>
+                </span>
+              </div>
             </div>
 
-            <div className="grid gap-2 lg:grid-cols-[200px_1fr_190px]">
-              {/* Blocks panel */}
-              <div className="hidden rounded-2xl border border-white/60 bg-white/50 p-3 lg:block dark:border-white/10 dark:bg-white/5">
-                <p className="text-muted-foreground px-1 text-[10px] font-semibold tracking-[0.14em] uppercase">
-                  Blocks
-                </p>
-                <div className="mt-2 space-y-1.5">
-                  {blockList.map((block) => (
-                    <div
-                      key={block.label}
-                      className="text-muted-foreground hover:text-foreground flex items-center gap-2 rounded-xl px-2 py-2 text-xs font-medium transition-colors hover:bg-white/70 dark:hover:bg-white/10"
+            <div className="frame gd">
+              <div className="bar">
+                <div className="dots3">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+                <div className="url">
+                  <span className="dot g a-pulse" />
+                  blocksmith.app/sites/northwind
+                </div>
+                <div className="pills">
+                  <span
+                    className="pill"
+                    style={{ border: "1px solid rgba(255,255,255,.16)", color: "#D3D6DC" }}
+                  >
+                    Preview
+                  </span>
+                  <span
+                    className="pill"
+                    style={{ background: "#fff", color: "#0D0E11", fontWeight: 600 }}
+                  >
+                    Export
+                  </span>
+                </div>
+              </div>
+              <div className="body">
+                <div className="canvas">
+                  <div className="nw-nav">
+                    <b>Northwind</b>
+                    <span>Shop</span>
+                    <span>Subscriptions</span>
+                    <span>About</span>
+                    <span className="cart">Cart</span>
+                  </div>
+                  <div className="selbox">
+                    <span className="tag">Hero, split image</span>
+                    <i className="h" style={{ left: -5, top: -5 }} />
+                    <i className="h" style={{ right: -5, top: -5 }} />
+                    <i className="h" style={{ left: -5, bottom: -5 }} />
+                    <i className="h" style={{ right: -5, bottom: -5 }} />
+                    <div style={{ flex: "1 1 260px" }}>
+                      <div className="nw-h">
+                        Coffee roasted the week you order it
+                        <span className="caret" />
+                      </div>
+                      <p className="nw-p">
+                        Small-batch beans from three farms, shipped within two days of roasting.
+                      </p>
+                      <div className="nw-b">
+                        <span>Shop beans</span>
+                        <span>How we roast</span>
+                      </div>
+                    </div>
+                    <div className="bag">
+                      <i />
+                    </div>
+                  </div>
+                  <div className="skel">
+                    <div />
+                    <div />
+                    <div />
+                  </div>
+                  <div className="devpill gd">
+                    <span>
+                      <Monitor className="ic" />
+                      Desktop
+                    </span>
+                    <span>Tablet</span>
+                    <span>Phone</span>
+                  </div>
+                </div>
+                <div className="side-p gd">
+                  <div className="hdr">
+                    <b>
+                      <Layers className="ic" />
+                      Sections
+                    </b>
+                    <span style={{ color: "#A3A8B2" }}>Theme</span>
+                    <span style={{ marginLeft: "auto", color: "#A3A8B2", fontSize: 13 }}>
+                      7 sections
+                    </span>
+                  </div>
+                  {SECTIONS.map(([name, variant]) =>
+                    name === "Hero" ? (
+                      <div className="srow on" key={name}>
+                        <span className="shine" style={{ width: "30%", animationDuration: "4.5s" }} />
+                        {name}
+                        <small>{variant}</small>
+                      </div>
+                    ) : (
+                      <div className="srow" key={name}>
+                        {name}
+                        <small>{variant}</small>
+                      </div>
+                    ),
+                  )}
+                  <div className="wbtn">Export site</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="stack-strip">
+            <p>Built on an open stack you already know</p>
+            <div className="marq">
+              <div>
+                {[0, 1].map((copy) =>
+                  STACK.map((item) => (
+                    <span
+                      key={`${copy}-${item.name}`}
+                      aria-hidden={copy === 1 || undefined}
+                      style={{
+                        fontWeight: item.weight,
+                        fontStyle: item.italic ? "italic" : undefined,
+                      }}
                     >
-                      <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-lg ${block.tone} dark:bg-white/10 dark:text-white`}
-                      >
-                        <block.icon className="h-3.5 w-3.5" />
+                      {item.name}
+                    </span>
+                  )),
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ---------- statement ---------- */}
+        <section className="lsec stmt">
+          <p>
+            <span className="g">Stop rebuilding the same hero section for every project.</span>{" "}
+            <FillText>Build it once and reuse it on every site you ship.</FillText>
+          </p>
+          <a className="gh" href={REPO} target="_blank" rel="noreferrer">
+            <GithubIcon className="ic" />
+            Free and open source on GitHub
+          </a>
+        </section>
+
+        {/* ---------- workflow ---------- */}
+        <section className="lsec" id="workflow" style={{ padding: "0 24px 136px" }}>
+          <div className="bg" aria-hidden>
+            <Blob
+              tone="teal"
+              strength={0.34}
+              style={{ left: "-6%", top: "22%", width: "52%", height: "66%" }}
+            />
+            <Blob
+              tone="blue"
+              strength={0.32}
+              style={{
+                right: "-8%",
+                top: "24%",
+                width: "54%",
+                height: "72%",
+                animationDuration: "24s",
+                animationDelay: "-10s",
+              }}
+            />
+            <Blob
+              tone="orange"
+              strength={0.28}
+              style={{
+                left: "30%",
+                bottom: "-10%",
+                width: "44%",
+                height: "50%",
+                animationDuration: "19s",
+                animationDelay: "-6s",
+              }}
+            />
+          </div>
+          <div className="win gl">
+            <div className="tl" aria-hidden>
+              <i style={{ background: "#FF5F57" }} />
+              <i style={{ background: "#FEBC2E" }} />
+              <i style={{ background: "#28C840" }} />
+            </div>
+            <div className="inner">
+              <h2 className="ttl ctr" style={{ maxWidth: 780, margin: "0 auto" }}>
+                From one section to a whole site
+              </h2>
+              <p className="lede ctr">
+                Save what you build, borrow what’s good, put it together and ship it. Pick a step to
+                see it.
+              </p>
+              <Workflow />
+            </div>
+          </div>
+        </section>
+
+        {/* ---------- security ---------- */}
+        <section className="dsec">
+          <div className="bg" aria-hidden>
+            <DotGrid mask="radial-gradient(ellipse 60% 60% at 50% 60%, #000 10%, transparent 70%)" />
+            <Blob
+              tone="violet"
+              strength={0.34}
+              style={{ left: "22%", top: "30%", width: "60%", height: "70%" }}
+            />
+            <Blob
+              tone="teal"
+              strength={0.26}
+              style={{
+                left: "4%",
+                top: "52%",
+                width: "46%",
+                height: "56%",
+                animationDuration: "23s",
+                animationDelay: "-9s",
+              }}
+            />
+          </div>
+          <div style={{ position: "relative", maxWidth: 1160, margin: "0 auto", textAlign: "center" }}>
+            <h2 className="ttl" style={{ maxWidth: 820, margin: "0 auto" }}>
+              Previews that can’t reach your app
+            </h2>
+            <p className="lede" style={{ color: "#A6ABB5", maxWidth: 600 }}>
+              Every block is checked when you upload it and runs in a locked-down frame. Your
+              library stays private until you choose to publish.
+            </p>
+            <div className="term gd">
+              <div className="th2">
+                <Box className="ic" style={{ width: 15, height: 15, color: "#E8836B" }} />
+                Upload
+                <span className="mono" style={{ marginLeft: "auto", color: "#A3A8B2", fontSize: 12.5 }}>
+                  ~/library
+                </span>
+              </div>
+              <div className="tb">
+                <div className="beam" aria-hidden />
+                <div style={{ position: "relative" }}>
+                  <span style={{ color: "#A3A8B2" }}>&gt;</span> upload pricing-two-tiers.zip
+                </div>
+                <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="dot g a-pulse" />
+                  scan <span style={{ color: "#A3A8B2" }}>· 6 files, 2 assets</span>
+                </div>
+                <div className="checks">
+                  {CHECKS.map((label) => (
+                    <div key={label}>
+                      <span className="ck">
+                        <Check className="ic" strokeWidth={3} />
                       </span>
-                      {block.label}
+                      {label}
                     </div>
                   ))}
                 </div>
-                <div className="text-muted-foreground mt-3 rounded-xl border border-dashed border-white/80 p-2.5 text-center text-[10px] dark:border-white/15">
-                  <MousePointer2 className="mx-auto mb-1 h-3.5 w-3.5" />
-                  Drag a block onto the canvas
+                <div style={{ position: "relative", color: "#8A8F99" }}>
+                  · ready to preview
+                  <span
+                    className="a-blink"
+                    style={{
+                      display: "inline-block",
+                      width: 7,
+                      height: 14,
+                      marginLeft: 4,
+                      verticalAlign: -2,
+                      background: "#8A8F99",
+                    }}
+                  />
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
 
-              {/* Canvas */}
-              <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-white via-white/90 to-slate-100 p-5 shadow-inner sm:p-8 dark:border-white/10 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
-                <div className="pointer-events-none absolute -top-10 -right-10 h-40 w-40 rounded-full bg-indigo-300/30 blur-3xl dark:bg-indigo-500/20" />
-                <div className="relative">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-indigo-500">
-                        <Boxes className="h-3.5 w-3.5" />
-                      </span>
-                      <span className="text-xs font-semibold tracking-tight">Northwind Studio</span>
+        {/* ---------- bento, closing call to action, footer ---------- */}
+        <section className="lsec" style={{ padding: "136px 24px 0" }}>
+          <div className="bg" aria-hidden>
+            <Blob
+              tone="blue"
+              strength={0.3}
+              style={{ left: "-10%", top: "12%", width: "56%", height: "50%" }}
+            />
+            <Blob
+              tone="teal"
+              strength={0.3}
+              style={{ right: "-10%", top: "6%", width: "50%", height: "44%", animationDelay: "-7s" }}
+            />
+            <Blob
+              tone="orange"
+              strength={0.26}
+              style={{
+                right: "20%",
+                bottom: "-6%",
+                width: "44%",
+                height: "40%",
+                animationDuration: "18s",
+                animationDelay: "-3s",
+              }}
+            />
+          </div>
+
+          <div style={{ position: "relative", maxWidth: 1160, margin: "0 auto" }}>
+            <h2 className="ttl" style={{ marginBottom: 48, maxWidth: 640 }}>
+              Designed for how you already build
+            </h2>
+            <div className="bento">
+              <div className="bc gl lift" style={{ flex: "1 1 560px" }}>
+                <div
+                  className="art"
+                  style={{ flex: 1, minHeight: 400, gap: 18, flexWrap: "wrap" }}
+                  aria-hidden
+                >
+                  <div
+                    style={{
+                      width: 300,
+                      maxWidth: "100%",
+                      borderRadius: 16,
+                      background: "#fff",
+                      border: "1px solid #E8E8E4",
+                      boxShadow: "0 24px 50px -26px rgba(16,18,24,.35)",
+                      padding: 22,
+                    }}
+                  >
+                    <div style={{ height: 7, width: "34%", borderRadius: 4, background: "#D8D8D3" }} />
+                    <div
+                      style={{
+                        marginTop: 16,
+                        fontSize: 22,
+                        fontWeight: 600,
+                        letterSpacing: "-.03em",
+                        lineHeight: 1.1,
+                      }}
+                    >
+                      Coffee roasted the week you order it
                     </div>
-                    <div className="text-muted-foreground hidden items-center gap-3 text-[10px] font-medium sm:flex">
-                      <span>Work</span>
-                      <span>About</span>
-                      <span className="rounded-full bg-slate-900 px-2.5 py-1 text-white dark:bg-indigo-500">
-                        Contact
-                      </span>
+                    <div
+                      style={{
+                        height: 6,
+                        width: "86%",
+                        borderRadius: 4,
+                        background: "#E6E6E1",
+                        marginTop: 14,
+                      }}
+                    />
+                    <div
+                      style={{
+                        height: 6,
+                        width: "62%",
+                        borderRadius: 4,
+                        background: "#E6E6E1",
+                        marginTop: 7,
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "relative",
+                        display: "inline-block",
+                        marginTop: 20,
+                        padding: "10px 18px",
+                        borderRadius: 999,
+                        backgroundColor: "#1C4571",
+                        color: "#fff",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        outline: "1.5px solid #5B7CFF",
+                        outlineOffset: 4,
+                        animation: "bs-hue 10s infinite, bs-rad 5s ease-in-out infinite",
+                      }}
+                    >
+                      Shop beans
                     </div>
                   </div>
-
-                  <div className="mx-auto mt-10 max-w-md text-center">
-                    <p className="text-primary text-[10px] font-semibold tracking-[0.2em] uppercase">
-                      Design, built better
-                    </p>
-                    <p className="mt-3 text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl">
-                      A calmer way to ship your next landing page.
-                    </p>
-                    <p className="text-muted-foreground mx-auto mt-3 max-w-xs text-xs leading-relaxed">
-                      Reusable sections, one consistent theme, and an export that stays clean.
-                    </p>
-                    <div className="mt-5 flex items-center justify-center gap-2">
-                      <span className="rounded-full bg-slate-900 px-3.5 py-1.5 text-[10px] font-medium text-white dark:bg-indigo-500">
-                        Start building
-                      </span>
-                      <span className="text-muted-foreground rounded-full border border-white/70 bg-white/70 px-3.5 py-1.5 text-[10px] font-medium dark:border-white/15 dark:bg-white/5">
-                        View blocks
-                      </span>
+                  <div
+                    className="a-float"
+                    style={{
+                      width: 210,
+                      borderRadius: 16,
+                      padding: 16,
+                      fontSize: 13,
+                      color: "#4F535B",
+                      background: "rgba(255,255,255,.92)",
+                      border: "1px solid #fff",
+                      boxShadow: "0 24px 48px -24px rgba(16,18,24,.35)",
+                      animationDuration: "7s",
+                    }}
+                  >
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "#0D0E11" }}>Button</div>
+                    <div style={{ marginTop: 14 }}>Fill</div>
+                    <div style={{ position: "relative", display: "flex", gap: 8, marginTop: 8 }}>
+                      <span
+                        style={{
+                          position: "absolute",
+                          left: 0,
+                          top: 0,
+                          width: 22,
+                          height: 22,
+                          borderRadius: "50%",
+                          boxShadow: "0 0 0 2px #fff,0 0 0 4px #5B7CFF",
+                          animation: "bs-ring 10s infinite",
+                        }}
+                      />
+                      {["#1C4571", "#2B2118", "#1F8A6E", "#D86A3C"].map((color) => (
+                        <span
+                          key={color}
+                          style={{ width: 22, height: 22, borderRadius: "50%", background: color }}
+                        />
+                      ))}
                     </div>
-                  </div>
-
-                  <div className="mt-10 grid grid-cols-3 gap-2">
-                    {[
-                      { icon: Layers, label: "Sections" },
-                      { icon: Palette, label: "Theme" },
-                      { icon: ImageIcon, label: "Assets" },
-                    ].map((item) => (
+                    <div style={{ marginTop: 16 }}>Corner radius</div>
+                    <div
+                      style={{
+                        marginTop: 10,
+                        height: 4,
+                        borderRadius: 2,
+                        background: "linear-gradient(90deg,#1C4571,#5B7CFF)",
+                        position: "relative",
+                      }}
+                    >
                       <div
-                        key={item.label}
-                        className="rounded-xl border border-white/70 bg-white/60 p-2.5 text-center dark:border-white/10 dark:bg-white/5"
-                      >
-                        <item.icon className="text-primary mx-auto h-3.5 w-3.5" />
-                        <p className="text-muted-foreground mt-1.5 text-[10px] font-medium">
-                          {item.label}
-                        </p>
-                      </div>
-                    ))}
+                        style={{
+                          position: "absolute",
+                          left: "85%",
+                          top: -6,
+                          width: 16,
+                          height: 16,
+                          marginLeft: -8,
+                          borderRadius: "50%",
+                          background: "#fff",
+                          border: "1px solid #CFCFCA",
+                          boxShadow: "0 2px 8px rgba(0,0,0,.18)",
+                          animation: "bs-thumbx 5s ease-in-out infinite",
+                        }}
+                      />
+                    </div>
+                    <div style={{ marginTop: 16, display: "flex" }}>
+                      <span>Padding</span>
+                      <span style={{ marginLeft: "auto", color: "#0D0E11" }}>10 × 18</span>
+                    </div>
                   </div>
+                </div>
+                <div className="tx">
+                  <h3>Edit any element on the page</h3>
+                  <p style={{ maxWidth: 460 }}>
+                    Click a heading, link, image or button in the live preview and change its text,
+                    colors and spacing without opening the code.
+                  </p>
                 </div>
               </div>
 
-              {/* Theme panel */}
-              <div className="hidden rounded-2xl border border-white/60 bg-white/50 p-3 lg:block dark:border-white/10 dark:bg-white/5">
-                <p className="text-muted-foreground px-1 text-[10px] font-semibold tracking-[0.14em] uppercase">
-                  Theme
-                </p>
-                <div className="mt-3 space-y-3">
-                  <div>
-                    <p className="text-muted-foreground text-[10px]">Accent</p>
-                    <div className="mt-1.5 flex gap-1.5">
-                      <span className="h-5 w-5 rounded-full bg-indigo-500 ring-2 ring-white ring-offset-1 dark:ring-slate-900" />
-                      <span className="h-5 w-5 rounded-full bg-sky-400" />
-                      <span className="h-5 w-5 rounded-full bg-emerald-400" />
-                      <span className="h-5 w-5 rounded-full bg-rose-400" />
+              <div style={{ flex: "1 1 380px", display: "flex", flexDirection: "column", gap: 16 }}>
+                <div className="bc gl lift">
+                  <div
+                    className="art"
+                    style={{ height: 190, flexDirection: "column", gap: 8, padding: "0 24px" }}
+                    aria-hidden
+                  >
+                    <div
+                      style={{
+                        width: "100%",
+                        maxWidth: 300,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        padding: "11px 14px",
+                        borderRadius: 12,
+                        background: "#fff",
+                        border: "1px solid #E3E3DF",
+                        boxShadow: "0 14px 30px -20px rgba(16,18,24,.35)",
+                        fontSize: 13,
+                        animation: "bs-newver 6s ease-out infinite",
+                      }}
+                    >
+                      <span className="dot g a-pulse" />
+                      <b>v4</b>Rounded buttons
+                      <span style={{ marginLeft: "auto", color: "#4F535B", fontSize: 12 }}>now</span>
+                    </div>
+                    <div
+                      style={{
+                        width: "92%",
+                        maxWidth: 280,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        padding: "10px 14px",
+                        borderRadius: 12,
+                        background: "rgba(255,255,255,.75)",
+                        border: "1px solid #E6E6E2",
+                        fontSize: 13,
+                        color: "#4F535B",
+                      }}
+                    >
+                      <b style={{ color: "#2A2C31" }}>v3</b>Tighter spacing
+                      <span
+                        style={{ marginLeft: "auto", color: "#1C4571", fontWeight: 600, fontSize: 12 }}
+                      >
+                        Restore
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        width: "84%",
+                        maxWidth: 260,
+                        display: "flex",
+                        gap: 10,
+                        padding: "9px 14px",
+                        borderRadius: 12,
+                        background: "rgba(255,255,255,.55)",
+                        border: "1px solid #E9E9E5",
+                        fontSize: 12.5,
+                        color: "#5D616A",
+                      }}
+                    >
+                      <b>v2</b>New button style
                     </div>
                   </div>
-                  <div>
-                    <p className="text-muted-foreground text-[10px]">Radius</p>
-                    <div className="mt-1.5 h-1.5 rounded-full bg-white/80 dark:bg-white/10">
-                      <div className="bg-primary h-1.5 w-2/3 rounded-full" />
+                  <div className="tx">
+                    <h3>Every save is a version</h3>
+                    <p>Read the changelog, preview an older version and restore it in one click.</p>
+                  </div>
+                </div>
+
+                <div className="bc gl lift">
+                  <div className="art" style={{ height: 190, padding: "0 24px" }} aria-hidden>
+                    <div
+                      className="mono"
+                      style={{
+                        width: "100%",
+                        maxWidth: 320,
+                        borderRadius: 12,
+                        background: "#fff",
+                        border: "1px solid #E3E3DF",
+                        boxShadow: "0 14px 30px -20px rgba(16,18,24,.35)",
+                        overflow: "hidden",
+                        fontSize: 12,
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: "8px 12px",
+                          borderBottom: "1px solid #EFEFEB",
+                          color: "#2A2C31",
+                          fontWeight: 500,
+                        }}
+                      >
+                        index.html
+                      </div>
+                      <div style={{ padding: "6px 0", lineHeight: 1.9, color: "#5D616A" }}>
+                        <div style={{ padding: "0 12px" }}>
+                          <span style={{ color: "#767A82", marginRight: 10 }}>3</span>&lt;head&gt;
+                        </div>
+                        <div
+                          style={{
+                            padding: "0 12px",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            backgroundColor: "#E8F6EE",
+                            color: "#1E5B3A",
+                            animation: "bs-glow 2.4s ease-in-out infinite",
+                          }}
+                        >
+                          <span style={{ color: "#2E7D52", marginRight: 10 }}>4</span>+ &lt;link
+                          href=&quot;assets/styles.css&quot;&gt;
+                        </div>
+                        <div style={{ padding: "0 12px" }}>
+                          <span style={{ color: "#767A82", marginRight: 10 }}>5</span>&lt;/head&gt;
+                        </div>
+                      </div>
                     </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <div className="h-5 rounded-lg bg-white/70 dark:bg-white/5" />
-                    <div className="h-5 rounded-lg bg-white/70 dark:bg-white/5" />
-                    <div className="h-5 rounded-lg bg-white/70 dark:bg-white/5" />
+                  <div className="tx">
+                    <h3>A ZIP that runs anywhere</h3>
+                    <p>index.html, assets and credits, ready for any static host.</p>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            {["24+ starter blocks", "Unlimited versions", "One-click ZIP export"].map((item) => (
-              <span
-                key={item}
-                className="glass-subtle text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
-              >
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
-                {item}
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section id="features" className="py-16 sm:py-20">
-        <div data-path-side="right" className="mx-auto max-w-6xl px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-              Three tools, one platform
-            </h2>
-            <p className="text-muted-foreground mt-3">
-              Everything a developer needs to build, share, and ship UI faster.
-            </p>
-          </div>
-
-          <div className="mt-12 grid gap-5 md:grid-cols-3">
-            {features.map((feature) => (
-              <div key={feature.title} className="glass hover-lift rounded-3xl p-6">
-                <div className="text-primary flex h-11 w-11 items-center justify-center rounded-2xl border border-white/70 bg-gradient-to-br from-white to-slate-100 shadow-sm dark:border-white/10 dark:from-white/10 dark:to-white/5">
-                  <feature.icon className="h-5 w-5" />
+          <div style={{ position: "relative", maxWidth: 1160, margin: "0 auto", padding: "176px 0 96px" }}>
+            <div className="cta-ring">
+              <div className="cta-in">
+                <div className="bg" style={{ borderRadius: 28.5 }} aria-hidden>
+                  <Blob
+                    tone="teal"
+                    strength={0.28}
+                    style={{ left: "-10%", bottom: "-40%", width: "60%", height: "120%" }}
+                  />
+                  <Blob
+                    tone="indigo"
+                    strength={0.22}
+                    style={{
+                      left: "30%",
+                      top: "-50%",
+                      width: "50%",
+                      height: "110%",
+                      animationDelay: "-9s",
+                    }}
+                  />
                 </div>
-                <h3 className="mt-5 text-lg font-semibold tracking-tight">{feature.title}</h3>
-                <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                  {feature.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section id="how-it-works" className="py-16 sm:py-20">
-        <div data-path-side="left" className="mx-auto max-w-6xl px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-              From upload to export in minutes
-            </h2>
-            <p className="text-muted-foreground mt-3">
-              A short, focused workflow — no lock-in and no build pipeline to maintain.
-            </p>
-          </div>
-
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((step, index) => (
-              <div key={step.step} className="glass hover-lift relative rounded-3xl p-6">
-                <div className="flex items-center justify-between">
-                  <span className="text-primary flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/70 text-xs font-semibold shadow-sm dark:border-white/10 dark:bg-white/10">
-                    {step.step}
-                  </span>
-                  {index < steps.length - 1 && (
-                    <ArrowRight className="text-muted-foreground/40 hidden h-4 w-4 lg:block" />
+                <div style={{ position: "relative", zIndex: 2, maxWidth: 520 }}>
+                  <h2 className="ttl" style={{ fontSize: "clamp(34px,4.4vw,58px)" }}>
+                    Your next website is a few blocks away
+                  </h2>
+                  <div
+                    style={{
+                      marginTop: 32,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 18,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <Link
+                      className="btn btn-n"
+                      href="/signup"
+                      style={{ minHeight: 50, padding: "0 22px" }}
+                    >
+                      <span className="shine" />
+                      <span>Get started</span>
+                      <ChevronRight className="ic" />
+                    </Link>
+                    <span style={{ fontSize: 15, color: "#A6ABB5" }}>Free and open source</span>
+                  </div>
+                </div>
+                <div className="cta-panel" aria-hidden>
+                  <div style={{ display: "flex", gap: 16, padding: "4px 6px 6px", fontSize: 14 }}>
+                    <b style={{ color: "#fff" }}>Sections</b>
+                    <span style={{ color: "#A3A8B2" }}>Theme</span>
+                    <span style={{ marginLeft: "auto", color: "#A3A8B2", fontSize: 13 }}>
+                      Northwind
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      flex: "0 0 150px",
+                      borderRadius: 14,
+                      background: "#FBFAF7",
+                      padding: 18,
+                      display: "flex",
+                      gap: 12,
+                      alignItems: "center",
+                      color: "#2B2118",
+                    }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 16,
+                          fontWeight: 600,
+                          letterSpacing: "-.03em",
+                          lineHeight: 1.1,
+                        }}
+                      >
+                        Coffee roasted the week you order it
+                      </div>
+                      <div
+                        style={{
+                          marginTop: 10,
+                          display: "inline-block",
+                          padding: "5px 10px",
+                          borderRadius: 999,
+                          background: "#2B2118",
+                          color: "#FBFAF7",
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                      >
+                        Shop beans
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        flex: "0 0 74px",
+                        height: 100,
+                        borderRadius: 10,
+                        background: "linear-gradient(160deg,#EADBC6,#C9A27E)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <div style={{ width: 38, height: 62, borderRadius: 6, background: "#2B2118" }} />
+                    </div>
+                  </div>
+                  {SECTIONS.filter(([name]) => name !== "Story" && name !== "Call to action").map(
+                    ([name, variant]) => (
+                      <div className={name === "Hero" ? "srow on" : "srow"} key={name}>
+                        {name}
+                        <small>{variant}</small>
+                      </div>
+                    ),
                   )}
                 </div>
-                <h3 className="mt-5 font-semibold tracking-tight">{step.title}</h3>
-                <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                  {step.description}
-                </p>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Stack */}
-      <section className="py-12">
-        <div data-path-side="right" className="mx-auto max-w-6xl px-6 text-center">
-          <p className="text-muted-foreground text-xs font-semibold tracking-[0.18em] uppercase">
-            Built with
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            {stack.map((tech) => (
-              <Badge
-                key={tech}
-                variant="outline"
-                className="text-muted-foreground rounded-full border-white/70 bg-white/45 px-3.5 py-1.5 text-xs font-medium backdrop-blur-md dark:border-white/10 dark:bg-white/5"
-              >
-                {tech}
-              </Badge>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="px-6 py-16 sm:py-20">
-        <div
-          data-path-end
-          className="glass-strong relative mx-auto max-w-4xl overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12"
-        >
-          <div className="pointer-events-none absolute -top-16 -left-16 h-56 w-56 rounded-full bg-indigo-300/30 blur-3xl dark:bg-indigo-500/15" />
-          <div className="pointer-events-none absolute -right-10 -bottom-20 h-56 w-56 rounded-full bg-sky-300/30 blur-3xl dark:bg-sky-500/10" />
-          <div className="relative">
-            <span className="text-primary mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/70 bg-white/70 shadow-sm dark:border-white/10 dark:bg-white/10">
-              <Shield className="h-6 w-6" />
-            </span>
-            <h2 className="mt-6 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-              Secure by design. Free forever.
-            </h2>
-            <p className="text-muted-foreground mx-auto mt-4 max-w-xl">
-              All previews run in sandboxed iframes. Your code is private by default. No paid plans
-              — ever.
-            </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button asChild size="lg" className="w-full rounded-full px-7 sm:w-auto">
-                <Link href="/signup">
-                  Create your free account
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className="w-full rounded-full px-7 sm:w-auto"
-              >
-                <Link href="/explore">Explore the community</Link>
-              </Button>
             </div>
           </div>
-        </div>
-      </section>
-    </ScrollPath>
+
+          <footer className="foot">
+            <div className="in2">
+              <Logo />
+              <nav aria-label="Footer">
+                <Link href="/explore">Explore</Link>
+                <a href={`${REPO}/tree/main/docs`} target="_blank" rel="noreferrer">
+                  Docs
+                </a>
+                <a href={`${REPO}/blob/main/docs/CONTRIBUTING.md`} target="_blank" rel="noreferrer">
+                  Contributing
+                </a>
+                <a href={`${REPO}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer">
+                  Security
+                </a>
+              </nav>
+              <div className="end">
+                <a
+                  href={REPO}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Blocksmith on GitHub"
+                  style={{ display: "flex" }}
+                >
+                  <GithubIcon className="ic" />
+                </a>
+                <span>© {new Date().getFullYear()} Blocksmith. Free and open source.</span>
+              </div>
+            </div>
+          </footer>
+        </section>
+      </main>
+    </div>
   );
 }

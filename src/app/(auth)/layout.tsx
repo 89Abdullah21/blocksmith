@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Boxes } from "lucide-react";
+import { Box } from "lucide-react";
 import { Atmosphere } from "@/components/shared/atmosphere";
 import { getSupabaseConfigIssue } from "@/lib/env";
 
@@ -7,32 +7,30 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   const configIssue = getSupabaseConfigIssue();
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden p-4 py-12">
-      <Atmosphere variant="marketing" />
+    <div className="dark relative flex min-h-dvh flex-col overflow-hidden bg-[#07080B] px-[clamp(16px,5vw,64px)] pt-7 pb-8 text-white">
+      <Atmosphere variant="dark" />
 
-      <div className="mb-8 flex flex-col items-center gap-2.5">
-        <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-700 text-white shadow-[0_12px_24px_-12px_rgba(15,23,42,0.8)] dark:from-indigo-400 dark:to-indigo-600">
-            <Boxes className="h-5 w-5" />
-          </span>
-          Blocksmith
-        </Link>
-        <p className="text-muted-foreground text-sm">Build with blocks. Ship faster.</p>
-      </div>
+      <Link
+        href="/"
+        className="relative flex items-center gap-[9px] self-start text-lg font-semibold tracking-[-0.025em]"
+      >
+        <Box className="h-[21px] w-[21px]" strokeWidth={1.9} />
+        Blocksmith
+      </Link>
 
-      <div className="w-full max-w-sm">
+      <div className="relative flex flex-1 flex-wrap items-center justify-center gap-[clamp(32px,6vw,96px)] py-9">
         {configIssue ? (
-          <div className="glass rounded-3xl p-6 text-center">
-            <h1 className="text-lg font-semibold">Supabase setup required</h1>
-            <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{configIssue}</p>
+          <div className="glass-dark max-w-md rounded-[26px] p-8 text-center">
+            <h1 className="text-xl font-semibold tracking-[-0.02em]">Supabase setup required</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[#B8BCC5]">{configIssue}</p>
           </div>
         ) : (
           children
         )}
       </div>
 
-      <p className="text-muted-foreground mt-8 text-center text-xs">
-        Secure by design · Your code is private by default
+      <p className="relative text-[13px] text-[#A3A8B2]">
+        Previews run sandboxed and your library is private until you publish.
       </p>
     </div>
   );

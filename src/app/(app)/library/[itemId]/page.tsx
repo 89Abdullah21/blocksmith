@@ -227,7 +227,7 @@ export default async function ItemDetailPage({
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{item.name}</h1>
+                  <h1 className="text-2xl font-semibold tracking-[-0.035em] sm:text-[32px] sm:leading-[1.08]">{item.name}</h1>
                   <VisibilityBadge visibility={item.visibility} />
                   {item.is_builder_ready && <Badge variant="success">Builder-ready</Badge>}
                 </div>

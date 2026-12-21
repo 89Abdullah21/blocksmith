@@ -53,14 +53,14 @@ export function Topbar({ user, unreadCount = 0, onMenuClick }: TopbarProps) {
     : (user.email?.[0] ?? "U").toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-white/55 bg-white/35 px-3 backdrop-blur-2xl sm:gap-3 sm:px-4 dark:border-white/10 dark:bg-slate-950/40">
+    <header className="border-foreground/[0.09] sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between gap-2 border-b bg-[#F6F6F4]/62 px-4 backdrop-blur-[18px] backdrop-saturate-[1.6] sm:gap-3 sm:px-6 lg:px-10 dark:border-white/10 dark:bg-[#0A0B0E]/55">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {/* Mobile navigation trigger */}
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon"
           onClick={onMenuClick}
-          className="shrink-0 rounded-xl md:hidden"
+          className="h-11 w-11 shrink-0 md:hidden"
           aria-label="Open navigation"
         >
           <Menu className="h-5 w-5" />
@@ -68,55 +68,48 @@ export function Topbar({ user, unreadCount = 0, onMenuClick }: TopbarProps) {
 
         {/* Search trigger */}
         <button
-          className="glass-subtle text-muted-foreground hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-xl px-0 text-sm transition-colors hover:bg-white/70 md:w-auto md:min-w-[260px] md:justify-start md:px-3 dark:hover:bg-white/10"
+          className="glass text-muted-foreground hover:text-foreground flex h-11 w-11 shrink-0 items-center justify-center gap-2.5 rounded-[13px] px-0 text-[15px] transition-colors md:w-full md:max-w-[440px] md:justify-start md:pr-2.5 md:pl-3.5"
           onClick={() => {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
           }}
           aria-label="Open quick search"
         >
           <Search className="h-4 w-4 shrink-0" />
-          <span className="hidden truncate md:inline">Search blocks, sites, people…</span>
-          <kbd className="ml-auto hidden items-center gap-0.5 rounded-md border border-white/70 bg-white/60 px-1.5 py-0.5 text-[10px] font-medium md:inline-flex dark:border-white/10 dark:bg-white/5">
+          <span className="hidden truncate md:inline">Search blocks, sites and pages</span>
+          <kbd className="border-foreground/[0.09] text-muted-foreground ml-auto hidden items-center gap-0.5 rounded-md border bg-white/78 px-[7px] py-0.5 font-mono text-xs md:inline-flex dark:border-white/10 dark:bg-white/[0.07]">
             ⌘K
           </kbd>
         </button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-        <Button asChild variant="ghost" size="icon" className="relative rounded-xl">
+      <div className="flex shrink-0 items-center gap-1.5">
+        {/* Theme toggle */}
+        <ThemeToggle />
+
+        <Button asChild variant="outline" size="icon" className="relative h-11 w-11">
           <Link
             href="/notifications"
             aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 && (
-              <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] leading-none font-semibold">
-                {unreadCount > 9 ? "9+" : unreadCount}
-              </span>
+              <span className="anim-pulse-blue absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-[#5B7CFF]" />
             )}
           </Link>
         </Button>
 
-        {/* Theme toggle */}
-        <ThemeToggle />
-
-        <span
-          className="mx-0.5 hidden h-6 w-px bg-white/70 sm:block dark:bg-white/10"
-          aria-hidden
-        />
-
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-9 w-9 rounded-full p-0">
-              <Avatar className="h-8 w-8 ring-2 ring-white/80 dark:ring-white/15">
+            <Button variant="outline" className="relative h-11 w-11 p-0" aria-label="Account menu">
+              <Avatar className="h-[34px] w-[34px]">
                 <AvatarImage src={user.avatarUrl ?? undefined} alt={user.displayName ?? ""} />
-                <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+                <AvatarFallback className="bg-gradient-to-br from-[#2A5A8E] to-[#1FB89A] text-[12.5px] font-semibold text-white">{initials}</AvatarFallback>
               </Avatar>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            className="w-56 rounded-2xl border-white/70 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/90"
+            className="w-56 rounded-2xl border-white/95 bg-white/90 p-1.5 backdrop-blur-xl dark:border-white/[0.13] dark:bg-[#14161B]/95"
             align="end"
             forceMount
           >

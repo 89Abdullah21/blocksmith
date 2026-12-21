@@ -47,75 +47,87 @@ export function LibraryFilters({ params }: LibraryFiltersProps) {
     update("q", query || undefined);
   }
 
+  const segment =
+    "border-foreground/[0.09] inline-flex flex-wrap gap-1 rounded-[14px] border bg-white/78 p-1 dark:border-white/10 dark:bg-white/[0.07]";
+  const segmentButton = (active: boolean) =>
+    cn(
+      "inline-flex min-h-9 items-center justify-center rounded-[10px] px-3.5 text-sm font-medium transition-colors",
+      active
+        ? "text-foreground bg-white shadow-[0_1px_0_#fff,0_6px_16px_-10px_rgba(20,24,40,0.3)] dark:bg-white/[0.12] dark:shadow-none"
+        : "text-muted-foreground hover:text-foreground",
+    );
+  const view = params.view === "list" ? "list" : "grid";
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="glass flex flex-wrap items-center gap-2.5 rounded-[18px] p-2.5">
       {/* Search */}
-      <form onSubmit={handleSearch} className="flex items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+      <form onSubmit={handleSearch} className="flex flex-[1_1_260px] items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="text-muted-foreground absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2" />
           <Input
-            placeholder="Search…"
+            type="search"
+            aria-label="Search your library"
+            placeholder="Search by name or tag"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 w-52"
+            className="h-11 pl-[42px] text-[15px]"
           />
         </div>
-        <Button type="submit" variant="secondary" size="sm">
+        <Button type="submit" variant="outline" className="h-11">
           Search
         </Button>
       </form>
 
       {/* Kind filters */}
-      <div className="flex gap-1">
+      <div className={segment} role="group" aria-label="Kind">
         {KIND_FILTERS.map((f) => (
-          <Button
+          <button
             key={String(f.value)}
-            variant="ghost"
-            size="sm"
-            className={cn(params.kind === f.value && "bg-primary/10 text-primary")}
+            type="button"
+            aria-pressed={params.kind === f.value}
+            className={segmentButton(params.kind === f.value)}
             onClick={() => update("kind", f.value)}
           >
             {f.label}
-          </Button>
+          </button>
         ))}
       </div>
 
       {/* Sort */}
-      <div className="flex gap-1">
+      <div className={segment} role="group" aria-label="Sort">
         {SORT_OPTIONS.map((s) => (
-          <Button
+          <button
             key={s.value}
-            variant="ghost"
-            size="sm"
-            className={cn(
-              "text-xs",
-              (params.sort ?? "updated") === s.value && "bg-primary/10 text-primary",
-            )}
+            type="button"
+            aria-pressed={(params.sort ?? "updated") === s.value}
+            className={segmentButton((params.sort ?? "updated") === s.value)}
             onClick={() => update("sort", s.value)}
           >
             {s.label}
-          </Button>
+          </button>
         ))}
       </div>
 
       {/* View toggle */}
-      <div className="ml-auto flex gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn((!params.view || params.view === "grid") && "bg-muted")}
+      <div className={cn(segment, "ml-auto")} role="group" aria-label="View">
+        <button
+          type="button"
+          aria-label="Grid view"
+          aria-pressed={view === "grid"}
+          className={segmentButton(view === "grid")}
           onClick={() => update("view", "grid")}
         >
           <Grid className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn(params.view === "list" && "bg-muted")}
+        </button>
+        <button
+          type="button"
+          aria-label="List view"
+          aria-pressed={view === "list"}
+          className={segmentButton(view === "list")}
           onClick={() => update("view", "list")}
         >
           <List className="h-4 w-4" />
-        </Button>
+        </button>
       </div>
     </div>
   );

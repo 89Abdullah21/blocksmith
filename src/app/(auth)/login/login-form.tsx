@@ -7,12 +7,19 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import {
+  AuthAside,
+  AuthCard,
+  AuthDivider,
+  AuthLede,
+  AuthTitle,
+  FieldError,
+  MiniBuilder,
+} from "@/components/auth/auth-parts";
 import { createClient } from "@/lib/supabase/client";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
@@ -97,64 +104,65 @@ export function LoginForm() {
   }
 
   return (
-    <Card>
-      <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl">Sign in</CardTitle>
-        <CardDescription>Choose your preferred sign-in method</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <OAuthButtons redirectTo={redirectTo} disabled={loading} />
+    <>
+      <AuthCard>
+        <AuthTitle>Welcome back</AuthTitle>
+        <AuthLede>Sign in to get back to your library, sites and saved blocks.</AuthLede>
 
-        <div className="flex items-center gap-3 text-xs uppercase">
-          <Separator className="flex-1" />
-          <span className="text-muted-foreground">or</span>
-          <Separator className="flex-1" />
+        <div className="mt-6">
+          <OAuthButtons redirectTo={redirectTo} disabled={loading} />
         </div>
 
+        <AuthDivider>or with email</AuthDivider>
+
         {/* Email + password */}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="you@example.com"
-              autoComplete="email"
-              {...register("email")}
-            />
-            {errors.email && <p className="text-destructive text-xs">{errors.email.message}</p>}
+        <form onSubmit={handleSubmit(onSubmit)} noValidate>
+          <Label htmlFor="email" className="mb-2 block text-[#D3D6DC]">
+            Email
+          </Label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            className="h-[46px] text-base"
+            {...register("email")}
+          />
+          <FieldError>{errors.email?.message}</FieldError>
+
+          <div className="mt-3.5 mb-2 flex items-baseline">
+            <Label htmlFor="password" className="text-[#D3D6DC]">
+              Password
+            </Label>
+            <Link
+              href="/reset-password"
+              className="ml-auto text-sm font-semibold text-[#A9C0FF] hover:underline"
+            >
+              Forgot password?
+            </Link>
           </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">Password</Label>
-              <Link
-                href="/reset-password"
-                className="text-muted-foreground hover:text-primary text-xs"
-              >
-                Forgot password?
-              </Link>
-            </div>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              {...register("password")}
-            />
-            {errors.password && (
-              <p className="text-destructive text-xs">{errors.password.message}</p>
-            )}
-          </div>
-          <Button className="w-full" type="submit" disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            className="h-[46px] text-base"
+            {...register("password")}
+          />
+          <FieldError>{errors.password?.message}</FieldError>
+
+          <Button
+            variant="white"
+            className="btn-shine btn-shine-blue mt-[22px] h-12 w-full text-[15px]"
+            type="submit"
+            disabled={loading}
+          >
+            {loading && <Loader2 className="animate-spin" />}
             Sign in
+            {!loading && <ChevronRight />}
           </Button>
         </form>
 
-        <div className="flex items-center gap-3 text-xs uppercase">
-          <Separator className="flex-1" />
-          <span className="text-muted-foreground">or magic link</span>
-          <Separator className="flex-1" />
-        </div>
+        <AuthDivider>or get a magic link</AuthDivider>
 
         {/* Magic link */}
         <form onSubmit={handleMagicLink} className="flex gap-2">
@@ -162,21 +170,26 @@ export function LoginForm() {
             id="magic-email"
             name="magic-email"
             type="email"
+            aria-label="Email for magic link"
             placeholder="you@example.com"
-            className="flex-1"
+            className="h-11 flex-1"
           />
-          <Button type="submit" variant="secondary" disabled={loading}>
-            Send
+          <Button type="submit" variant="outline" className="h-11" disabled={loading}>
+            Send link
           </Button>
         </form>
 
-        <p className="text-muted-foreground text-center text-sm">
-          Don&apos;t have an account?{" "}
-          <Link href="/signup" className="text-primary font-medium hover:underline">
-            Sign up
+        <p className="mt-5 text-center text-[15px] text-[#B8BCC5]">
+          New to Blocksmith?{" "}
+          <Link href="/signup" className="font-semibold text-[#A9C0FF] hover:underline">
+            Create an account
           </Link>
         </p>
-      </CardContent>
-    </Card>
+      </AuthCard>
+
+      <AuthAside before="Your" highlight="blocks" after="are right where you left them.">
+        <MiniBuilder />
+      </AuthAside>
+    </>
   );
 }

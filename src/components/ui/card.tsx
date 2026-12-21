@@ -6,7 +6,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
     <div
       ref={ref}
       className={cn(
-        "text-card-foreground rounded-2xl border border-white/65 bg-white/55 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.7),0_24px_50px_-30px_rgba(15,23,42,0.32)] backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/55 dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_24px_50px_-30px_rgba(0,0,0,0.8)]",
+        "text-card-foreground rounded-[22px] border border-white/95 bg-white/62 shadow-[inset_0_1px_0_0_#fff,0_24px_60px_-36px_rgba(20,24,40,0.3)] backdrop-blur-[26px] backdrop-saturate-[1.7] dark:border-white/[0.13] dark:bg-white/[0.055] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_24px_60px_-36px_rgba(0,0,0,0.6)]",
         className,
       )}
       {...props}
@@ -26,7 +26,7 @@ const CardTitle = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivE
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("leading-none font-semibold tracking-tight", className)}
+      className={cn("leading-tight font-semibold tracking-[-0.02em]", className)}
       {...props}
     />
   ),

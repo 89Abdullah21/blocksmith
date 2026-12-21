@@ -569,7 +569,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     <aside
       aria-label="Available templates"
       className={cn(
-        "fixed inset-y-0 left-0 z-40 w-[88vw] max-w-sm flex-col border-r border-white/60 bg-white/95 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/95",
+        "fixed inset-y-0 left-0 z-40 w-[88vw] max-w-sm flex-col border-r border-white/60 bg-white/95 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-[#0A0B0E]/95",
         mobilePanel === "templates" ? "flex" : "hidden",
         "md:static md:z-auto md:w-[320px] md:max-w-none md:shrink-0 md:shadow-none",
         libraryOpen ? "md:flex" : "md:hidden",
@@ -719,7 +719,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                             onClick={() => openTemplatePreview(template)}
                             aria-label={`Preview ${template.name}`}
                             title="Preview live template"
-                            className="border-muted-foreground/30 text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border bg-white/70 transition-colors dark:bg-slate-900/70"
+                            className="border-muted-foreground/30 text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border bg-white/70 transition-colors dark:bg-[#14161B]/70"
                           >
                             <Eye className="h-3 w-3" />
                           </button>
@@ -758,7 +758,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
     <aside
       aria-label={rightTab === "order" ? "Page section order" : "Visual style and text editor"}
       className={cn(
-        "fixed inset-y-0 right-0 z-40 w-[88vw] max-w-sm flex-col border-l border-white/60 bg-white/95 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/95",
+        "fixed inset-y-0 right-0 z-40 w-[88vw] max-w-sm flex-col border-l border-white/60 bg-white/95 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-[#0A0B0E]/95",
         mobilePanel === "order" ? "flex" : "hidden",
         "lg:static lg:z-auto lg:flex lg:w-[340px] lg:max-w-none lg:shrink-0 lg:shadow-none",
       )}
@@ -1023,7 +1023,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
   return (
     <div className="bg-background fixed inset-0 z-40 flex flex-col overflow-hidden">
       {/* Top bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/60 bg-white/70 px-2 backdrop-blur-xl sm:px-3 dark:border-white/10 dark:bg-slate-950/70">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/60 bg-white/70 px-2 backdrop-blur-xl sm:px-3 dark:border-white/10 dark:bg-[#0A0B0E]/70">
         <div className="flex min-w-0 items-center gap-1.5">
           <Button
             variant="ghost"
@@ -1109,7 +1109,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
                 <div className="bg-primary/10 text-primary mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl">
                   <Layers className="h-7 w-7" />
                 </div>
-                <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+                <h1 className="text-2xl font-semibold tracking-[-0.035em] sm:text-[32px] sm:leading-[1.08]">
                   Create your own site
                 </h1>
                 <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
@@ -1143,7 +1143,7 @@ export function SiteComposer({ templates, defaultName }: SiteComposerProps) {
           ) : (
             <div className="relative flex min-h-0 flex-1 flex-col p-2 sm:p-4">
               <div className="mx-auto flex min-h-0 w-full max-w-[1280px] flex-1 flex-col overflow-hidden rounded-xl border border-white/60 bg-white shadow-lg dark:border-white/10">
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/80 px-3 py-2 dark:border-white/10 dark:bg-slate-950/60">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/60 bg-white/80 px-3 py-2 dark:border-white/10 dark:bg-[#0A0B0E]/60">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span
                       className={cn(

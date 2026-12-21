@@ -41,49 +41,60 @@ export function ExploreFilters({ params }: ExploreFiltersProps) {
     update("q", query || undefined);
   }
 
+  const segment =
+    "border-foreground/[0.09] inline-flex flex-wrap gap-1 rounded-[14px] border bg-white/78 p-1 dark:border-white/10 dark:bg-white/[0.07]";
+  const segmentButton = (active: boolean) =>
+    cn(
+      "inline-flex min-h-9 items-center rounded-[10px] px-3.5 text-sm font-medium transition-colors",
+      active
+        ? "text-foreground bg-white shadow-[0_1px_0_#fff,0_6px_16px_-10px_rgba(20,24,40,0.3)] dark:bg-white/[0.12] dark:shadow-none"
+        : "text-muted-foreground hover:text-foreground",
+    );
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <form onSubmit={handleSearch} className="flex items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+    <div className="glass flex flex-wrap items-center gap-2.5 rounded-[18px] p-2.5">
+      <form onSubmit={handleSearch} className="flex flex-[1_1_260px] items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="text-muted-foreground absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2" />
           <Input
-            placeholder="Search community…"
+            type="search"
+            aria-label="Search the community"
+            placeholder="Search pricing tables, navbars, footers…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-9 w-52"
+            className="h-11 pl-[42px] text-[15px]"
           />
         </div>
-        <Button type="submit" variant="secondary" size="sm">Search</Button>
+        <Button type="submit" variant="outline" className="h-11">
+          Search
+        </Button>
       </form>
 
-      <div className="flex gap-1">
+      <div className={segment} role="group" aria-label="Kind">
         {KIND_FILTERS.map((f) => (
-          <Button
+          <button
             key={String(f.value)}
-            variant="ghost"
-            size="sm"
-            className={cn(params.kind === f.value && "bg-primary/10 text-primary")}
+            type="button"
+            aria-pressed={params.kind === f.value}
+            className={segmentButton(params.kind === f.value)}
             onClick={() => update("kind", f.value)}
           >
             {f.label}
-          </Button>
+          </button>
         ))}
       </div>
 
-      <div className="flex gap-1">
+      <div className={segment} role="group" aria-label="Sort">
         {SORT_OPTIONS.map((s) => (
-          <Button
+          <button
             key={s.value}
-            variant="ghost"
-            size="sm"
-            className={cn(
-              "text-xs",
-              (params.sort ?? "saves") === s.value && "bg-primary/10 text-primary",
-            )}
+            type="button"
+            aria-pressed={(params.sort ?? "saves") === s.value}
+            className={segmentButton((params.sort ?? "saves") === s.value)}
             onClick={() => update("sort", s.value)}
           >
             {s.label}
-          </Button>
+          </button>
         ))}
       </div>
     </div>

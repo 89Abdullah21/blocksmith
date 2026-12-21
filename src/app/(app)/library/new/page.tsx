@@ -12,8 +12,8 @@ export default async function NewItemPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">New Library Item</h1>
-        <p className="text-muted-foreground">
+        <h1 className="page-title">Create a block</h1>
+        <p className="text-muted-foreground mt-2">
           Upload files and add metadata for your new item. Files are saved to the template
           immediately and stay attached to it.
         </p>

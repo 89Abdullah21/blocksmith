@@ -1,10 +1,6 @@
 import Link from "next/link";
 import {
   Globe,
-  Boxes,
-  Library,
-  Heart,
-  Bookmark,
   PanelTop,
   Sparkles,
   LayoutGrid,
@@ -14,15 +10,14 @@ import {
   PanelBottom,
   Code2,
   Layers,
-  User,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { cached, cacheKeys } from "@/lib/cache";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Blob, DotGrid } from "@/components/shared/atmosphere";
+import { DarkHero, EmptyState, ItemCard } from "@/components/shared/item-card";
 import { ExploreFilters } from "@/components/feed/explore-filters";
-import { formatRelativeTime } from "@/lib/utils";
 import type { Item } from "@/types/database";
 
 export const metadata = { title: "Explore" };
@@ -171,58 +166,11 @@ async function loadFeedItems(params: SearchParams): Promise<FeedItem[]> {
 
 function FeedCard({ item }: { item: FeedItem }) {
   return (
-    <Link href={`/explore/${item.id}`} className="block h-full">
-      <Card className="hover:border-primary/30 h-full overflow-hidden transition-all hover:shadow-md">
-        <div className="bg-muted/40 flex h-24 items-center justify-center border-b sm:h-28">
-          {item.kind === "block" ? (
-            <Boxes className="text-primary/30 h-9 w-9" />
-          ) : (
-            <Library className="text-primary/30 h-9 w-9" />
-          )}
-        </div>
-        <CardContent className="p-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
-            <Globe className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
-          </div>
-          <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px]">
-            <User className="h-3 w-3 shrink-0" />
-            <span className="truncate">@{item.ownerUsername ?? "unknown"}</span>
-          </p>
-          {item.description && (
-            <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{item.description}</p>
-          )}
-          <div className="mt-2 flex flex-wrap gap-1">
-            {item.is_builder_ready && (
-              <Badge variant="success" className="text-[10px]">
-                Builder-ready
-              </Badge>
-            )}
-            {item.slot && (
-              <Badge variant="secondary" className="text-[10px] capitalize">
-                {item.slot}
-              </Badge>
-            )}
-            {item.tags.slice(0, 2).map((tag) => (
-              <Badge key={tag} variant="outline" className="text-[10px]">
-                {tag}
-              </Badge>
-            ))}
-          </div>
-          <div className="text-muted-foreground mt-2 flex items-center gap-3 text-[10px]">
-            <span className="flex items-center gap-1">
-              <Heart className="h-3 w-3" />
-              {item.like_count}
-            </span>
-            <span className="flex items-center gap-1">
-              <Bookmark className="h-3 w-3" />
-              {item.save_count}
-            </span>
-            <span>{formatRelativeTime(item.updated_at)}</span>
-          </div>
-        </CardContent>
-      </Card>
-    </Link>
+    <ItemCard
+      item={item}
+      href={`/explore/${item.id}`}
+      byline={`by @${item.ownerUsername ?? "unknown"}`}
+    />
   );
 }
 
@@ -241,72 +189,87 @@ export default async function ExplorePage({
   })).filter((group) => group.items.length > 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Explore</h1>
-          <p className="text-muted-foreground">Browse community templates, grouped by category.</p>
+    <div className="anim-enter">
+      <DarkHero>
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <DotGrid mask="radial-gradient(ellipse 60% 80% at 70% 30%, #000 10%, transparent 70%)" />
+          <Blob
+            tone="teal"
+            strength={0.32}
+            style={{ left: "-10%", top: "20%", width: "50%", height: "120%" }}
+          />
+          <Blob
+            tone="indigo"
+            strength={0.3}
+            style={{ right: "-6%", top: "-40%", width: "50%", height: "130%", animationDelay: "-6s" }}
+          />
         </div>
-        <div className="flex items-center gap-2">
-          {items.length > 0 && (
-            <Badge variant="secondary" className="hidden sm:inline-flex">
-              {items.length} public {items.length === 1 ? "template" : "templates"}
-            </Badge>
-          )}
-          <Button asChild size="sm" className="gap-1.5">
-            <Link href="/sites/new">
-              <Sparkles className="h-4 w-4" />
-              Create your own site
-            </Link>
-          </Button>
+        <div className="relative max-w-[1200px]">
+          <h1 className="text-[clamp(36px,4.4vw,58px)] leading-[1.04] font-semibold tracking-[-0.045em]">
+            Explore the community
+          </h1>
+          <p className="mt-3 max-w-[560px] text-[17px] text-[#B8BCC5]">
+            Open-source sections from other builders. Save the ones you like, or fork them into
+            your library and make them yours.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Button asChild variant="white" className="h-11 px-5 text-[15px]">
+              <Link href="/sites/new">
+                <Sparkles />
+                Create your own site
+              </Link>
+            </Button>
+            {items.length > 0 && (
+              <span className="text-sm text-[#A3A8B2]">
+                {items.length} public {items.length === 1 ? "block" : "blocks"}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      </DarkHero>
 
-      <ExploreFilters params={params} />
+      <div className="mt-5 space-y-6">
+        <ExploreFilters params={params} />
 
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-20">
-          <Globe className="text-muted-foreground/40 mb-4 h-10 w-10" />
-          <p className="text-muted-foreground">No public items found.</p>
-        </div>
-      ) : (
-        <div className="space-y-9">
-          {grouped.map((group) => {
-            const Icon = group.meta.icon;
-            return (
-              <section key={group.key} aria-labelledby={`category-${group.key}`}>
-                <div className="mb-3 flex items-start gap-3 sm:mb-4">
-                  <span className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2
-                        id={`category-${group.key}`}
-                        className="text-base font-semibold tracking-tight sm:text-lg"
-                      >
-                        {group.meta.label}
-                      </h2>
-                      <Badge variant="secondary" className="text-[10px]">
-                        {group.items.length}
-                      </Badge>
+        {items.length === 0 ? (
+          <EmptyState icon={Globe} title="No community blocks match">
+            <p className="mt-1.5">Try a different word or category.</p>
+          </EmptyState>
+        ) : (
+          <div className="space-y-10">
+            {grouped.map((group) => {
+              const Icon = group.meta.icon;
+              return (
+                <section key={group.key} aria-labelledby={`category-${group.key}`}>
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="border-foreground/[0.09] flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border bg-white/78 dark:border-white/10 dark:bg-white/[0.07]">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2
+                          id={`category-${group.key}`}
+                          className="text-[22px] font-semibold tracking-[-0.03em]"
+                        >
+                          {group.meta.label}
+                        </h2>
+                        <Badge variant="secondary">{group.items.length}</Badge>
+                      </div>
+                      <p className="text-muted-foreground text-sm">{group.meta.description}</p>
                     </div>
-                    <p className="text-muted-foreground text-xs sm:text-sm">
-                      {group.meta.description}
-                    </p>
                   </div>
-                </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
-                  {group.items.map((item) => (
-                    <FeedCard key={item.id} item={item} />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-3.5">
+                    {group.items.map((item) => (
+                      <FeedCard key={item.id} item={item} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -24,8 +24,8 @@ describe("Sidebar", () => {
     render(<Sidebar />);
 
     const createLink = screen.getByRole("link", { name: "Create block/template" });
-    const libraryLink = screen.getByRole("link", { name: "My Library" });
-    expect(createLink.className).toContain("bg-white/80");
-    expect(libraryLink.className).not.toContain("bg-white/80");
+    const libraryLink = screen.getByRole("link", { name: "My library" });
+    expect(createLink.getAttribute("aria-current")).toBe("page");
+    expect(libraryLink.getAttribute("aria-current")).toBeNull();
   });
 });

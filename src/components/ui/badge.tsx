@@ -3,21 +3,21 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
+        default: "border-transparent bg-[#1C4571] text-white hover:bg-[#2A5A8E]",
         secondary:
-          "border-white/60 bg-white/55 text-secondary-foreground backdrop-blur-md hover:bg-white/75 dark:border-white/10 dark:bg-white/5",
+          "border-foreground/[0.09] bg-white/78 text-secondary-foreground hover:bg-white dark:border-white/10 dark:bg-white/[0.07]",
         destructive:
-          "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
+          "border-[#E5484D]/30 bg-[#E5484D]/12 text-[#B4232A] dark:text-[#FF9EA1]",
         outline:
-          "border-white/70 bg-white/35 text-foreground/80 backdrop-blur-md dark:border-white/10 dark:bg-white/5",
+          "border-foreground/[0.09] bg-white/50 text-foreground/80 dark:border-white/10 dark:bg-white/[0.04]",
         success:
-          "border-transparent bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400",
+          "border-[#3DDC97]/30 bg-[#3DDC97]/14 text-[#1E6B45] dark:text-[#6BE9B1]",
         warning:
-          "border-transparent bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+          "border-[#F5A623]/30 bg-[#F5A623]/16 text-[#8A5300] dark:text-[#FFC46B]",
       },
     },
     defaultVariants: {

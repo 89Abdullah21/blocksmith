@@ -6,11 +6,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2, ArrowLeft } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthCard, AuthLede, AuthTitle, FieldError } from "@/components/auth/auth-parts";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 
@@ -45,58 +45,58 @@ export default function ResetPasswordPage() {
     }
   }
 
-  if (sent) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Check your email</CardTitle>
-          <CardDescription>
-            We&apos;ve sent a password reset link to your email address.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link href="/login">
-            <Button variant="outline" className="w-full">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to sign in
-            </Button>
-          </Link>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card>
-      <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl">Reset password</CardTitle>
-        <CardDescription>Enter your email and we&apos;ll send you a reset link.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+    <AuthCard className="max-w-[440px] flex-none">
+      <span className="glass-dark flex h-12 w-12 items-center justify-center rounded-[14px]">
+        <Lock className="h-[22px] w-[22px]" />
+      </span>
+      <div className="mt-5">
+        <AuthTitle>{sent ? "Check your email" : "Reset your password"}</AuthTitle>
+      </div>
+
+      {sent ? (
+        <div className="anim-enter">
+          <AuthLede>
+            If an account exists for that email, a reset link is on its way. Use the newest link if
+            you asked more than once.
+          </AuthLede>
+        </div>
+      ) : (
+        <>
+          <AuthLede>
+            Enter the email you signed up with and we’ll send you a link to choose a new password.
+          </AuthLede>
+          <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-[22px]">
+            <Label htmlFor="email" className="mb-2 block text-[#D3D6DC]">
+              Email
+            </Label>
             <Input
               id="email"
               type="email"
               placeholder="you@example.com"
               autoComplete="email"
+              className="h-[46px] text-base"
               {...register("email")}
             />
-            {errors.email && <p className="text-destructive text-xs">{errors.email.message}</p>}
-          </div>
-          <Button className="w-full" type="submit" disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Send reset link
-          </Button>
-        </form>
-        <Link href="/login">
-          <Button variant="ghost" className="w-full">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to sign in
-          </Button>
+            <FieldError>{errors.email?.message}</FieldError>
+            <Button
+              variant="white"
+              className="mt-5 h-12 w-full text-[15px]"
+              type="submit"
+              disabled={loading}
+            >
+              {loading && <Loader2 className="animate-spin" />}
+              Send reset link
+            </Button>
+          </form>
+        </>
+      )}
+
+      <p className="mt-5 text-center text-[15px]">
+        <Link href="/login" className="font-semibold text-[#A9C0FF] hover:underline">
+          Back to sign in
         </Link>
-      </CardContent>
-    </Card>
+      </p>
+    </AuthCard>
   );
 }

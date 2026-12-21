@@ -44,10 +44,11 @@ export function AppShell({ user, unreadCount, children }: AppShellProps) {
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         unreadCount={unreadCount}
+        user={user}
       />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar user={user} unreadCount={unreadCount} onMenuClick={() => setMobileOpen(true)} />
-        <main className="flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-4 pb-10 sm:p-6">
+        <main className="flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-4 pb-12 sm:p-6 sm:pb-14 lg:px-10 lg:pt-7">
           {children}
         </main>
       </div>

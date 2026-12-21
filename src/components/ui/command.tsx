@@ -14,7 +14,7 @@ const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      "text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white/85 backdrop-blur-xl dark:bg-slate-900/90",
+      "text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white/85 backdrop-blur-xl dark:bg-[#14161B]/95",
       className,
     )}
     {...props}

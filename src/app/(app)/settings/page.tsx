@@ -131,8 +131,8 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground">Manage your account settings and preferences.</p>
+        <h1 className="page-title">Settings</h1>
+        <p className="text-muted-foreground mt-2">Your profile, appearance, notifications and password.</p>
       </div>
 
       {/* Profile */}

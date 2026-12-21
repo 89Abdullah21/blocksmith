@@ -85,16 +85,19 @@ export default async function LibraryPage({
   const ownerUsername = (profile as { username?: string } | null)?.username ?? null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">My Library</h1>
-          <p className="text-muted-foreground">{items.length} item{items.length !== 1 ? "s" : ""}</p>
+    <div className="anim-enter space-y-[18px]">
+      <div className="mb-[26px] flex flex-wrap items-end gap-4">
+        <div className="mr-auto">
+          <h1 className="page-title">My library</h1>
+          <p className="text-muted-foreground mt-2">
+            Every block and snippet you’ve saved. {items.length} item
+            {items.length !== 1 ? "s" : ""}.
+          </p>
         </div>
-        <Button asChild>
+        <Button asChild className="h-11 px-5 text-[15px]">
           <Link href="/library/new">
-            <Plus className="mr-2 h-4 w-4" />
-            New item
+            <Plus />
+            New block
           </Link>
         </Button>
       </div>
