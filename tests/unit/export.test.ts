@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildSiteExport } from "@/lib/sites/export";
 import type { ExportTemplateVersion, SiteExportBundle } from "@/lib/sites/export";
+import { createGoogleFontLoader } from "@/lib/sites/export-fonts";
 import { DEFAULT_THEME } from "@/lib/constants";
 import type { BlockJson, FileManifestEntry, SiteSection, SiteTheme } from "@/types/database";
 
@@ -341,5 +342,163 @@ describe("buildSiteExport", () => {
     expect(styles).toContain('[data-bs-section="section-0"] > a:nth-of-type(1)');
     expect(styles).toContain("background-color: #0f172a !important;");
     expect(styles).toContain("border-radius: 8px !important;");
+  });
+  it("keeps images working for inline styles, unquoted attributes and awkward file names", async () => {
+    const versionId = "22222222-2222-4222-8222-222222222222";
+    const template = makeTemplate(
+      {
+        "index.html": `<!doctype html><html><body>
+<section>
+  <div class="bg" style="background-image:url('img/bg.png')"></div>
+  <img src=img/plain.png alt="">
+  <img src="img/my photo (1).png" srcset="img/my%20photo%20(1).png 480w, img/plain.png 960w" alt="">
+</section>
+</body></html>`,
+        "img/bg.png": new Uint8Array([1]),
+        "img/plain.png": new Uint8Array([2]),
+        "img/my photo (1).png": new Uint8Array([3]),
+      },
+      "index.html",
+    );
+
+    const bundle = await buildSiteExport({
+      name: "Images",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections: [section({ id: "section-0" })],
+      templates: { [versionId]: template },
+    });
+
+    const html = textFile(bundle, "index.html");
+    const bg = assetPathEndingWith(bundle, "/img/bg.png");
+    const plain = assetPathEndingWith(bundle, "/img/plain.png");
+    const photo = assetPathEndingWith(bundle, "/img/my_photo__1_.png");
+
+    // The url() quotes must not close the surrounding style="..." attribute.
+    expect(html).toContain(`style="background-image:url('${bg}')"`);
+    expect(html).toContain(`<img src="${plain}" alt="">`);
+    expect(html).toContain(`src="${photo}" srcset="${photo} 480w, ${plain} 960w"`);
+    expect(bundle.files.get(photo)).toEqual(new Uint8Array([3]));
+    for (const assetPath of bundle.files.keys()) expect(assetPath).not.toMatch(/[\s'()#%,]/);
+  });
+
+  it("compiles breakpoint classes that only scripts apply and stays openable from file://", async () => {
+    const versionId = "22222222-2222-4222-8222-222222222222";
+    const template = makeTemplate(
+      {
+        "index.html": `<!doctype html><html><body>
+<section class="card md:flex"></section>
+<script type="module">
+const el = document.querySelector(".card");
+el.className = "lg:grid lg:grid-cols-4 xl:hidden";
+el.innerHTML = '<div class="sm:p-10 2xl:underline"></div>';
+</script>
+</body></html>`,
+      },
+      "index.html",
+    );
+
+    const bundle = await buildSiteExport({
+      name: "Responsive",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections: [section({ id: "section-0" })],
+      templates: { [versionId]: template },
+    });
+
+    const html = textFile(bundle, "index.html");
+    const styles = textFile(bundle, "styles.css");
+    expect(html).toContain('<meta name="viewport" content="width=device-width,initial-scale=1">');
+    for (const cls of ["md\\:flex", "lg\\:grid-cols-4", "xl\\:hidden", "sm\\:p-10", "2xl\\:underline"]) {
+      expect(styles).toContain(`.${cls.replace(/^2/, "\\32 ")}`);
+    }
+    expect(styles).toContain("@media (width >= 40rem)");
+    expect(styles).toContain("@media (width >= 96rem)");
+    // No import/export in the bundle, so it must not be a module script.
+    expect(html).toContain('<script src="scripts.js"></script>');
+  });
+
+  it("ships theme fonts inside the export and falls back per family", async () => {
+    const calls: string[] = [];
+    const fakeFetch = async (url: string): Promise<Response> => {
+      calls.push(url);
+      if (url.startsWith("https://fonts.googleapis.com/css2?family=Inter")) {
+        return new Response(`/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 400;
+  src: url(https://fonts.gstatic.com/s/inter/v1/ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 400;
+  src: url(https://fonts.gstatic.com/s/inter/v1/latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 700;
+  src: url(https://fonts.gstatic.com/s/inter/v1/latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF;
+}`);
+      }
+      if (url.startsWith("https://fonts.gstatic.com/")) {
+        return new Response(new Uint8Array([9, 9, 9]));
+      }
+      return new Response("nope", { status: 400 });
+    };
+
+    const bundle = await buildSiteExport({
+      name: "Fonts",
+      theme: { ...(DEFAULT_THEME as SiteTheme), fontHeading: "Inter", fontBody: "My Local Font" },
+      sections: [
+        section({
+          id: "section-0",
+          itemId: "starter:hero-centered",
+          versionId: "starter:hero-centered",
+        }),
+      ],
+      templates: {},
+      fontLoader: createGoogleFontLoader(fakeFetch),
+    });
+
+    const styles = textFile(bundle, "styles.css");
+    expect(bundle.files.get("assets/fonts/inter-latin.woff2")).toEqual(new Uint8Array([9, 9, 9]));
+    expect(bundle.files.has("assets/fonts/inter-latin-ext.woff2")).toBe(true);
+    expect(styles).toContain('url("assets/fonts/inter-latin.woff2") format(\'woff2\')');
+    expect(styles).toContain("unicode-range: U+0000-00FF;");
+    expect(styles).not.toContain("fonts.gstatic.com");
+    // The family Google does not know keeps a normal link, and only that one.
+    expect(styles).toContain(
+      '@import url("https://fonts.googleapis.com/css2?family=My%20Local%20Font:wght@400;500;600&display=swap");',
+    );
+    expect(styles).not.toContain("family=Inter");
+    expect(styles.indexOf("@import")).toBeLessThan(styles.indexOf("@font-face"));
+    // The shared latin file is downloaded once.
+    expect(calls.filter((url) => url.endsWith("/latin.woff2"))).toHaveLength(1);
+  });
+
+  it("drops every Google Fonts reference when all theme fonts are self-hosted", async () => {
+    const bundle = await buildSiteExport({
+      name: "Offline",
+      theme: DEFAULT_THEME as SiteTheme,
+      sections: [
+        section({
+          id: "section-0",
+          itemId: "starter:hero-centered",
+          versionId: "starter:hero-centered",
+        }),
+      ],
+      templates: {},
+      fontLoader: async (requests) => ({
+        css: "@font-face { font-family: 'Inter'; src: url(\"assets/fonts/inter-latin.woff2\"); }",
+        files: new Map([["assets/fonts/inter-latin.woff2", new Uint8Array([1])]]),
+        hosted: requests.map((request) => request.family),
+      }),
+    });
+
+    expect(textFile(bundle, "index.html")).not.toContain("fonts.g");
+    expect(textFile(bundle, "styles.css")).not.toContain("fonts.googleapis.com");
   });
 });

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import JSZip from "jszip";
 import { buildSiteExport } from "@/lib/sites/export";
 import type { ExportTemplateVersion } from "@/lib/sites/export";
+import { loadGoogleFonts } from "@/lib/sites/export-fonts";
 import type {
   BlockJson,
   Database,
@@ -231,7 +232,7 @@ export async function buildSiteExportZip(input: {
   sections: SiteSection[];
   templates: Record<string, ExportTemplateVersion>;
 }): Promise<SiteExportArchive> {
-  const bundle = await buildSiteExport(input);
+  const bundle = await buildSiteExport({ fontLoader: loadGoogleFonts, ...input });
   const zip = new JSZip();
   for (const [filePath, content] of bundle.files) {
     zip.file(filePath, content);

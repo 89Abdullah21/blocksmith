@@ -7,6 +7,8 @@ import { STARTER_BLOCKS } from "@/lib/blocks/starters";
 import { extractHtmlFragment } from "@/lib/preview/item-fragment";
 import { renderResolvedSection } from "@/lib/sites/render-page";
 import { linkedAnchorIds, sectionAnchorHtml } from "@/lib/visual-editor/links";
+import { googleFontsUrl } from "@/lib/sites/export-fonts";
+import type { FontLoader, FontRequest } from "@/lib/sites/export-fonts";
 import type { BlockJson, FileManifestEntry, SiteSection, SiteTheme } from "@/types/database";
 
 const JS_SCRIPT_TYPES = new Set([
@@ -36,6 +38,11 @@ export interface SiteExportInput {
   theme: SiteTheme;
   sections: SiteSection[];
   templates: Record<string, ExportTemplateVersion>;
+  /**
+   * Downloads the theme fonts so they ship inside the export. Without it (or
+   * for any family it cannot fetch) the stylesheet links to Google Fonts.
+   */
+  fontLoader?: FontLoader;
 }
 
 export interface SiteExportBundle {
@@ -121,7 +128,11 @@ function findFileKey(files: Map<string, Uint8Array>, resolved: string): string |
 }
 
 function safeSegment(segment: string): string {
-  const cleaned = segment.replace(/[\x00-\x1f<>:"|?*\\]/g, "_").replace(/[. ]+$/g, "");
+  // Exported names must survive unquoted url(), srcset lists and plain URLs,
+  // so whitespace, quotes, parentheses, commas and URL syntax become "_".
+  const cleaned = segment
+    .replace(/[\x00-\x1f<>:"|?*\\\s'()#%,]/g, "_")
+    .replace(/[. ]+$/g, "");
   return cleaned || "_";
 }
 
@@ -217,12 +228,15 @@ function rewriteCssUrls(
   basePath: string,
   ctx: VersionContext,
   state: ExportState,
+  quote: '"' | "'" = '"',
 ): string {
   return text.replace(CSS_URL_RE, (match, p1, p2, p3) => {
     const rawRef = String(p1 ?? p2 ?? p3 ?? "").trim();
     if (!rawRef) return match;
     const rewritten = exportAssetRef(rawRef, basePath, ctx, state);
-    return rewritten ? `url("${rewritten}")` : match;
+    if (!rewritten) return match;
+    const safe = rewritten.replace(/"/g, "%22").replace(/'/g, "%27");
+    return `url(${quote}${safe}${quote})`;
   });
 }
 
@@ -387,18 +401,20 @@ function rewriteHtmlAssetAttributes(
       let nextAttrs = attrs;
 
       nextAttrs = nextAttrs.replace(
-        /\b(src|poster)\s*=\s*(["'])(.*?)\2/gi,
-        (attrMatch, attrName: string, quote: string, value: string) => {
-          const rewritten = exportAssetRef(value, basePath, ctx, state);
-          return rewritten ? `${attrName}=${quote}${rewritten}${quote}` : attrMatch;
+        /\b(src|poster)\s*=\s*(?:(["'])(.*?)\2|([^\s"'=<>`]+))/gi,
+        (attrMatch, attrName: string, quote: string | undefined, value: string | undefined, bare: string | undefined) => {
+          const rewritten = exportAssetRef(value ?? bare ?? "", basePath, ctx, state);
+          const q = quote ?? '"';
+          return rewritten ? `${attrName}=${q}${rewritten}${q}` : attrMatch;
         },
       );
 
       nextAttrs = nextAttrs.replace(
-        /\bhref\s*=\s*(["'])(.*?)\1/gi,
-        (attrMatch, quote: string, value: string) => {
-          const rewritten = exportAssetRef(value, basePath, ctx, state);
-          return rewritten ? `href=${quote}${rewritten}${quote}` : attrMatch;
+        /\bhref\s*=\s*(?:(["'])(.*?)\1|([^\s"'=<>`]+))/gi,
+        (attrMatch, quote: string | undefined, value: string | undefined, bare: string | undefined) => {
+          const rewritten = exportAssetRef(value ?? bare ?? "", basePath, ctx, state);
+          const q = quote ?? '"';
+          return rewritten ? `href=${q}${rewritten}${q}` : attrMatch;
         },
       );
 
@@ -423,7 +439,14 @@ function rewriteHtmlAssetAttributes(
       nextAttrs = nextAttrs.replace(
         /\bstyle\s*=\s*(["'])(.*?)\1/gi,
         (attrMatch, quote: string, value: string) => {
-          const rewritten = rewriteCssUrls(value, basePath, ctx, state);
+          // url() must not reuse the attribute's own quote character.
+          const rewritten = rewriteCssUrls(
+            value,
+            basePath,
+            ctx,
+            state,
+            quote === '"' ? "'" : '"',
+          );
           return rewritten === value ? attrMatch : `style=${quote}${rewritten}${quote}`;
         },
       );
@@ -509,11 +532,15 @@ function processSectionHtml(
   return output;
 }
 
+const JS_CANDIDATE_RE = /^[!@*a-z0-9-][a-z0-9_\-:[\]/.%#!@*&+]*$/i;
+
 function extractTailwindCandidates(html: string, js: string): string[] {
   const candidates = new Set<string>();
 
-  for (const match of html.matchAll(/\bclass(?:Name)?\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-    const value = match[1] ?? match[2] ?? "";
+  for (const match of html.matchAll(
+    /\bclass(?:Name)?\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi,
+  )) {
+    const value = match[1] ?? match[2] ?? match[3] ?? "";
     for (const token of value.split(/\s+/)) {
       if (token && !token.includes("{{") && !token.includes("}}")) candidates.add(token);
     }
@@ -525,6 +552,16 @@ function extractTailwindCandidates(html: string, js: string): string[] {
       for (const token of (stringMatch[1] ?? "").split(/\s+/)) {
         if (token && /^[a-zA-Z0-9_\-:[\]/.%#!]+$/.test(token)) candidates.add(token);
       }
+    }
+  }
+
+  // Scripts also set classes through className, setAttribute and HTML strings
+  // (`el.innerHTML = '<div class="md:flex">'`). The preview compiles Tailwind
+  // in the browser and sees those; scan every token so the export matches.
+  // Tokens that are not real utilities are ignored by the compiler.
+  for (const token of js.split(/[\s"'`<>=;{}(),]+/)) {
+    if (token.length > 1 && token.length <= 120 && JS_CANDIDATE_RE.test(token)) {
+      candidates.add(token);
     }
   }
 
@@ -617,6 +654,20 @@ function buildTailwindThemeBlock(): string {
 }`;
 }
 
+function buildFontRequests(theme: SiteTheme): FontRequest[] {
+  const weights = new Map<string, Set<number>>();
+  const add = (family: unknown, list: number[]) => {
+    const name = typeof family === "string" ? family.trim() : "";
+    if (!name) return;
+    const set = weights.get(name) ?? new Set<number>();
+    for (const weight of list) set.add(weight);
+    weights.set(name, set);
+  };
+  add(theme.fontHeading, [400, 500, 600, 700]);
+  add(theme.fontBody, [400, 500, 600]);
+  return [...weights].map(([family, set]) => ({ family, weights: [...set] }));
+}
+
 function buildCredits(siteName: string, sections: SiteSection[]): string {
   const lines = [`# Credits for ${siteName}`, ""];
   lines.push(
@@ -661,12 +712,20 @@ Built with [Blocksmith](https://github.com/blocksmith-dev/blocksmith).
 - \`styles.css\` — compiled Tailwind CSS with every template's styles combined.
 - \`scripts.js\` — every template's scripts combined (when the site uses scripts).
 - \`assets/\` — images, fonts, and other files used by the templates.
+- \`assets/fonts/\` — the theme fonts, downloaded from Google Fonts so the site
+  does not depend on a font CDN. If a font could not be downloaded at export
+  time, \`styles.css\` starts with an \`@import\` from Google Fonts instead.
 - \`site.json\` — theme and section definitions.
 - \`CREDITS.md\` — block attributions.
 
 ## Open locally
 
-Open \`index.html\` in your browser.
+Open \`index.html\` in your browser. Nothing here needs Blocksmith, a build
+step or a server: the Tailwind classes (including the \`sm:\` / \`md:\` / \`lg:\`
+breakpoints) are already compiled into \`styles.css\`.
+
+Images you added by URL, and any CDN links inside your own templates, still
+load from those addresses.
 
 ## Deploy for free
 
@@ -817,15 +876,37 @@ export async function buildSiteExport(input: SiteExportInput): Promise<SiteExpor
     compiledTailwind = themeStyles;
   }
 
-  const googleFonts = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(
-    input.theme.fontHeading,
-  )}:wght@400;500;600;700&family=${encodeURIComponent(
-    input.theme.fontBody,
-  )}:wght@400;500;600&display=swap`;
-  const importLines = [`@import url("${googleFonts}");`, ...state.externalImports];
-  const cssText = `${importLines.join("\n")}\n${compiledTailwind}\n${state.cssChunks.join(
+  // Theme fonts: shipped inside the ZIP when a loader is available, otherwise
+  // (or for any family that could not be downloaded) linked from Google Fonts.
+  const fontRequests = buildFontRequests(input.theme);
+  let fontCss = "";
+  const fontFiles = new Map<string, Uint8Array>();
+  let linkedFonts = fontRequests;
+  if (input.fontLoader && fontRequests.length > 0) {
+    try {
+      const loaded = await input.fontLoader(fontRequests);
+      const hosted = new Set(loaded.hosted);
+      fontCss = loaded.css;
+      for (const [fontPath, bytes] of loaded.files) fontFiles.set(fontPath, bytes);
+      linkedFonts = fontRequests.filter((request) => !hosted.has(request.family));
+    } catch (error) {
+      console.error("Failed to self-host fonts for export:", error);
+    }
+  }
+
+  const importLines = [
+    ...(linkedFonts.length > 0 ? [`@import url("${googleFontsUrl(linkedFonts)}");`] : []),
+    ...state.externalImports,
+  ];
+  const usesGoogleFonts = importLines.some((line) => line.includes("fonts.googleapis.com"));
+  const cssText = `${importLines.join("\n")}\n${fontCss}\n${compiledTailwind}\n${state.cssChunks.join(
     "\n\n",
   )}\n`.trimStart();
+
+  // Browsers refuse to load module scripts from file://, which breaks "just
+  // open index.html". Keep type="module" only when the bundle really uses
+  // import/export; otherwise a classic script at the end of <body> is enough.
+  const useModuleScript = state.hasModuleScript && /^\s*(?:import\b|export\s)/m.test(jsBody);
 
   const title = input.theme.logoText || input.name || "Site";
   const fallbackHead = tailwindFallback
@@ -843,14 +924,18 @@ ${themeStyles}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
+${
+  usesGoogleFonts
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="styles.css">
+`
+    : ""
+}<link rel="stylesheet" href="styles.css">
 ${fallbackHead}
 </head>
 <body>
 ${bodyHtml}
-${hasScripts ? `<script${state.hasModuleScript ? ' type="module"' : ""} src="scripts.js"></script>` : ""}
+${hasScripts ? `<script${useModuleScript ? ' type="module"' : ""} src="scripts.js"></script>` : ""}
 </body>
 </html>
 `;
@@ -860,6 +945,7 @@ ${hasScripts ? `<script${state.hasModuleScript ? ' type="module"' : ""} src="scr
   files.set("styles.css", cssText);
   if (hasScripts) files.set("scripts.js", `${jsBody}\n`);
   for (const [assetPath, bytes] of state.assets) files.set(assetPath, bytes);
+  for (const [fontPath, bytes] of fontFiles) files.set(fontPath, bytes);
   files.set(
     "site.json",
     JSON.stringify({ name: input.name, theme: input.theme, sections: input.sections }, null, 2),
